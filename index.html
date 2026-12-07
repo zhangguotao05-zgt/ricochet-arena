@@ -1,0 +1,2984 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ricochet Arena</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=Noto+Sans+SC:wght@400;500;700&display=swap">
+<style>
+/* Layout: a felt tabletop arena with a brass maze, beside a broadcast desk (scoreboard + live commentary) */
+:root {
+  --ink: #0d1a15;
+  --panel: #13251e;
+  --panel-2: #183026;
+  --line: #2b4a3e;
+  --felt: #1b4334;
+  --brass: #d6ae63;
+  --cream: #f1ead6;
+  --muted: #9fb8ab;
+  --hot: #ff6b3d;
+  --alert: #ff5a6e;
+  --f-display: "Chakra Petch", "Noto Sans SC", system-ui, sans-serif;
+  --f-body: "Noto Sans SC", system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  color-scheme: dark;
+}
+html, body { background: var(--ink); color: var(--cream); }
+body {
+  font-family: var(--f-body);
+  font-size: 14px;
+  line-height: 1.6;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 18px 32px;
+}
+.wrap { max-width: 1280px; margin: 0 auto; display: grid; gap: 16px; }
+
+.mast { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px; }
+.brand { display: flex; align-items: baseline; gap: 12px; }
+.brand h1 { margin: 0; font-family: var(--f-display); font-size: 26px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; text-wrap: balance; }
+.mast p { margin: 0; color: var(--muted); max-width: 62ch; }
+
+.stage { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 16px; align-items: start; }
+@media (max-width: 920px) { .stage { grid-template-columns: minmax(0, 1fr); } }
+.arena-col { display: grid; gap: 10px; min-width: 0; }
+
+.hud { display: flex; flex-wrap: wrap; gap: 6px 18px; font-family: var(--f-display); font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.hud b { color: var(--cream); font-weight: 700; }
+.hud .seed { margin-left: auto; }
+
+.canvas-wrap { position: relative; border-radius: 10px; overflow: hidden; background: #0f2a20; box-shadow: 0 0 0 1px #3a3220, 0 14px 40px rgba(0,0,0,.45); }
+#arena { display: block; width: 100%; height: auto; aspect-ratio: 688 / 496; cursor: pointer; }
+.idle { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 20px; text-align: center; background: rgba(13, 26, 21, .74); }
+.idle[hidden] { display: none; }
+.idle b { font: 700 22px var(--f-display); letter-spacing: .04em; color: var(--cream); }
+.idle span { max-width: 40ch; font-size: 14px; line-height: 1.6; color: var(--muted); text-wrap: balance; }
+
+.controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.btn, .seg button {
+  font: 500 13px var(--f-body); color: var(--cream); background: var(--panel-2);
+  border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; cursor: pointer;
+}
+.btn:hover, .seg button:hover { border-color: var(--brass); }
+.btn.primary { background: var(--brass); color: #1d1608; border-color: var(--brass); font-weight: 700; min-width: 64px; }
+.seg { display: inline-flex; }
+.seg button { border-radius: 0; margin-left: -1px; font-family: var(--f-display); }
+.seg button:first-child { border-radius: 6px 0 0 6px; margin-left: 0; }
+.seg button:last-child { border-radius: 0 6px 6px 0; }
+.seg button[aria-pressed="true"] { background: var(--cream); color: var(--ink); border-color: var(--cream); position: relative; }
+.tog { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 999px; cursor: pointer; user-select: none; color: var(--muted); }
+.tog input { accent-color: var(--brass); margin: 0; }
+.tog:has(input:checked) { color: var(--cream); border-color: #5b5233; }
+:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
+.legend { margin: 0; font-size: 12px; color: var(--muted); }
+.legend i { font-style: normal; color: var(--cream); }
+
+.desk { display: grid; gap: 12px; min-width: 0; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; min-width: 0; }
+.panel h2 { margin: 0 0 8px; font-size: 12px; font-weight: 700; letter-spacing: 0.18em; color: var(--brass); font-family: var(--f-display); }
+.panel h2 span { font-family: var(--f-body); letter-spacing: 0.1em; }
+
+.board { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; font-variant-numeric: tabular-nums; }
+.board li { display: grid; grid-template-columns: 18px 12px minmax(0, 1fr) repeat(3, 28px) 36px; white-space: nowrap; gap: 6px; align-items: center; padding: 5px 2px; border-bottom: 1px solid #1f3a2f; }
+.board li.head { color: var(--muted); font-size: 11px; border-bottom-color: var(--line); padding-top: 0; }
+.board li.dead .nm { opacity: .5; text-decoration: line-through; text-decoration-color: rgba(255,255,255,.35); }
+.board .rk { font-family: var(--f-display); color: var(--muted); }
+.board .sw { width: 12px; height: 12px; border-radius: 3px; }
+.board .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.board .nm small { color: var(--muted); font-size: 11px; margin-left: 4px; font-family: var(--f-display); letter-spacing: .08em; }
+.board .n { text-align: right; font-family: var(--f-display); }
+.board .n.w { color: var(--brass); font-weight: 700; }
+
+.feed { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; max-height: 420px; overflow-y: auto; overscroll-behavior: contain; }
+@media (max-width: 920px) { .feed { max-height: 280px; } }
+.feed li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 8px; align-items: baseline; }
+.feed time { font-family: var(--f-display); font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; grid-row: span 2; padding-top: 2px; }
+.feed .tag { font-size: 11px; font-weight: 700; letter-spacing: .08em; color: var(--muted); }
+.feed p { margin: 0; overflow-wrap: anywhere; }
+.feed li.k-kill .tag { color: var(--hot); }
+.feed li.k-trick .tag { color: var(--brass); }
+.feed li.k-trick p { color: #fff4d6; font-weight: 500; }
+.feed li.k-self .tag { color: var(--alert); }
+.feed li.k-win .tag { color: #8fe3b0; }
+.feed li.k-err .tag { color: var(--alert); }
+.feed li.fresh { animation: pop .5s ease-out; }
+.feed li.k-dodge .tag { color: #9fd3ff; }
+.board li[data-slot] { cursor: pointer; }
+.board li[data-slot]:hover { background: rgba(241,234,214,.04); }
+.board li.sel { background: rgba(214,174,99,.12); box-shadow: inset 2px 0 0 var(--brass); }
+.live-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.live-head h2 { margin: 0; white-space: nowrap; }
+.live-head select { width: auto; max-width: 170px; padding: 3px 6px; font-size: 12px; }
+.watch { display: grid; gap: 8px; }
+.w-head { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.w-head .sw { width: 12px; height: 12px; border-radius: 3px; flex: none; align-self: center; }
+.w-head b { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.w-head small { font: 500 10px var(--f-display); letter-spacing: .08em; color: var(--muted); }
+.w-sub { margin: -4px 0 0; font-size: 12px; color: var(--muted); }
+.w-say { margin: 2px 0 0; padding: 7px 10px; font-size: 16px; font-weight: 700; color: var(--cream); background: var(--ink); border-left: 3px solid var(--brass); border-radius: 4px; overflow-wrap: anywhere; }
+.w-say.muted { font-size: 13px; font-weight: 500; color: var(--muted); }
+.w-grid { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 10px; margin: 0; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.w-grid dt { color: var(--muted); }
+.w-grid dd { margin: 0; display: flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+.w-bar { position: relative; flex: 0 0 84px; height: 8px; border-radius: 4px; background: #24392f; overflow: hidden; }
+.w-bar::after { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: rgba(241,234,214,.4); }
+.w-bar i { position: absolute; top: 0; bottom: 0; left: 50%; width: 0; border-radius: 4px; }
+.w-h { margin: 4px 0 0; font-size: 12px; font-weight: 700; color: var(--brass); }
+.w-h small { font-weight: 400; color: var(--muted); }
+.w-log { max-height: 280px; }
+@keyframes pop { from { background: rgba(214,174,99,.18); } to { background: transparent; } }
+
+.setup { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 16px; align-items: start; }
+@media (max-width: 920px) { .setup { grid-template-columns: minmax(0, 1fr); } }
+.slots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+@media (max-width: 420px) { .slots { grid-template-columns: minmax(0, 1fr); } }
+.slot { display: grid; grid-template-columns: 12px minmax(0, 1fr); gap: 8px; align-items: center; }
+.slot .sw { width: 12px; height: 12px; border-radius: 3px; }
+select, textarea {
+  font: 13px var(--f-body); color: var(--cream); background: var(--ink);
+  border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; width: 100%; min-width: 0; box-sizing: border-box;
+}
+textarea { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 12px; min-height: 170px; resize: vertical; line-height: 1.5; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.note { margin: 8px 0 0; font-size: 12px; color: var(--muted); }
+.note.ok { color: #8fe3b0; }
+.note.bad { color: var(--alert); }
+.desc { margin: 0 0 10px; color: var(--muted); font-size: 13px; }
+.bots { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
+.bots b { color: var(--cream); font-weight: 500; margin-right: 6px; }
+details.prompt { margin-top: 10px; }
+details.prompt summary { cursor: pointer; color: var(--brass); font-size: 13px; }
+.prompt-box { overflow-x: auto; max-height: 320px; overflow-y: auto; background: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 10px; margin-top: 8px; }
+.prompt-box pre { margin: 0; font: 12px/1.55 ui-monospace, "SF Mono", Menlo, Consolas, monospace; white-space: pre-wrap; color: var(--cream); }
+.file-btn input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+/* touch controls for the player, under the arena so thumbs never cover it: a stick pad and a fire button */
+.touch { display: flex; gap: 12px; align-items: stretch; height: 132px; user-select: none; -webkit-user-select: none; }
+.stick-zone { position: relative; flex: 1; border-radius: 10px; background: var(--panel); border: 1px solid var(--line); touch-action: none; overflow: hidden; }
+.stick-hint { position: absolute; left: 0; right: 0; bottom: 6px; text-align: center; font-size: 11px; color: var(--muted); pointer-events: none; }
+.stick { position: absolute; left: 50%; top: 44%; width: 84px; height: 84px; margin: -42px 0 0 -42px; border-radius: 50%; background: rgba(13,26,21,.5); box-shadow: inset 0 0 0 2px rgba(241,234,214,.25); pointer-events: none; }
+.stick.on { box-shadow: inset 0 0 0 2px rgba(241,234,214,.5); }
+.stick i { position: absolute; left: 50%; top: 50%; width: 40px; height: 40px; margin: -20px 0 0 -20px; border-radius: 50%; background: rgba(241,234,214,.6); }
+.fire-btn { flex: 0 0 132px; border-radius: 10px; border: 0; touch-action: none; background: var(--brass); color: #1d1608; font: 700 18px var(--f-body); letter-spacing: .1em; }
+.fire-btn:active { filter: brightness(1.12); transform: scale(.98); }
+.play-help i { color: var(--brass); }
+.seg button:disabled { opacity: .45; cursor: not-allowed; }
+
+/* tournament */
+.wrap > *, .tour > * { min-width: 0; }
+.tour { display: grid; gap: 12px; }
+.tour > .desc { margin: 0; }
+.tour .desc b { color: var(--cream); font-weight: 500; }
+.tour-pick { border: 0; margin: 0; padding: 0; min-width: 0; }
+.tour-pick legend { font-size: 12px; color: var(--muted); padding: 0; margin-bottom: 6px; }
+#tour-pick { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; cursor: pointer; user-select: none; color: var(--muted); font-size: 13px; }
+.chip input { accent-color: var(--brass); margin: 0; }
+.chip:has(input:checked) { color: var(--cream); border-color: #5b5233; }
+.chip small { font: 500 10px var(--f-display); letter-spacing: .08em; color: var(--muted); }
+.tour-opts { gap: 10px 16px; }
+.tour-opts label { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
+.tour-opts select { width: auto; }
+.tour-opts input { width: 7.5em; font: 13px var(--f-display); color: var(--cream); background: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
+.tour-prog { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tour-prog .bar { flex: 1 1 200px; height: 8px; border-radius: 4px; background: #3a412d; overflow: hidden; }
+.tour-prog .bar i { display: block; height: 100%; width: 0; background: var(--brass); border-radius: 4px; transition: width .25s; }
+.res { display: grid; gap: 12px; min-width: 0; }
+.res-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
+.res-head h3, .res h3 { margin: 0; font-size: 15px; font-weight: 700; }
+.res-head .meta { margin: 0; color: var(--muted); font-size: 12px; }
+.res-head .btns { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+.tbl-wrap { overflow-x: auto; overscroll-behavior-x: contain; }
+table.lb { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+.lb th { font-weight: 500; font-size: 11px; color: var(--muted); padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; text-align: right; }
+.lb td { padding: 7px 8px; border-bottom: 1px solid #1f3a2f; white-space: nowrap; text-align: right; vertical-align: middle; }
+.lb th.l, .lb td.l { text-align: left; }
+.lb td.rk { font-family: var(--f-display); color: var(--muted); }
+.lb td.nm small { color: var(--muted); font: 500 10px var(--f-display); letter-spacing: .08em; margin-left: 6px; }
+.lb .score { display: grid; grid-template-columns: 2.6em minmax(90px, 1fr); align-items: center; gap: 8px; min-width: 160px; text-align: left; }
+.lb .score b { font-weight: 700; color: var(--cream); }
+.meter { height: 8px; border-radius: 4px; background: #3a412d; overflow: hidden; }
+.meter i { display: block; height: 100%; background: var(--brass); border-radius: 4px; }
+.lb .sub { display: block; color: var(--muted); font-size: 11px; }
+.vs-wrap { overflow-x: auto; position: relative; }
+.vs { display: grid; gap: 2px; font-size: 12px; font-variant-numeric: tabular-nums; width: max-content; }
+.vs .h { color: var(--muted); font: 500 11px var(--f-display); display: flex; align-items: center; justify-content: center; height: 22px; }
+.vs .rh { display: flex; align-items: center; gap: 6px; padding-right: 8px; white-space: nowrap; max-width: 12em; overflow: hidden; text-overflow: ellipsis; }
+.vs .rh b { font: 500 11px var(--f-display); color: var(--muted); min-width: 1.4em; text-align: right; }
+.vs .c { width: 46px; height: 34px; border: 0; border-radius: 4px; color: #fff; font: 600 12px var(--f-display); padding: 0; cursor: pointer; }
+.vs .c:hover, .vs .c:focus-visible { outline: 2px solid var(--cream); outline-offset: 1px; }
+.vs .c:disabled { cursor: default; }
+.vs .x { width: 46px; height: 34px; border-radius: 4px; background: #182c24; }
+.scale { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 11px; color: var(--muted); }
+.scale .ramp { display: flex; gap: 2px; }
+.scale .ramp i { width: 16px; height: 10px; border-radius: 2px; }
+.tip { position: absolute; z-index: 2; pointer-events: none; background: #0b1511; border: 1px solid var(--line); border-radius: 6px; padding: 6px 9px; font-size: 12px; line-height: 1.45; box-shadow: 0 6px 18px rgba(0,0,0,.4); max-width: 260px; }
+.tip b { font: 700 14px var(--f-display); color: var(--cream); }
+.tip span { display: block; color: var(--muted); }
+[hidden] { display: none !important; }
+@media (prefers-reduced-motion: reduce) { .feed li.fresh { animation: none; } }
+</style>
+
+<div class="wrap">
+  <header class="mast">
+    <div class="brand"><h1>Ricochet Arena</h1></div>
+    <p>迷宫里的 AI 坦克混战。每辆坦克都由一段代码驾驶，子弹撞墙会反弹，也会打中自己。打到只剩一辆，这一局就结束。</p>
+  </header>
+
+  <main class="stage">
+    <section class="arena-col" aria-label="对战画面">
+      <div class="hud" id="hud"><span>第 <b id="h-round">1</b> 局</span><span>用时 <b id="h-time">0:00</b></span><span>存活 <b id="h-alive">0/0</b></span><span>场上子弹 <b id="h-bullets">0</b></span><span class="seed" title="同一个种子会重现同样的迷宫和出生点">种子 <b id="h-seed">0</b></span></div>
+      <div class="canvas-wrap"><canvas id="arena" width="688" height="496" aria-label="坦克对战画面，点击可跳过回放"></canvas>
+        <div class="idle" id="idle" hidden><b>还没有 AI 上场</b><span>在下面的「导入」里粘贴大模型写的代码，<br>或者把文件放进 contestants/ 文件夹，<br>本地打开时会自动加载。</span><button class="btn" id="idle-import" type="button">去导入</button></div>
+      </div>
+      <div class="touch" id="touch" hidden>
+        <div class="stick-zone" id="stick-zone" aria-hidden="true"><span class="stick-hint">按住拖动：指向哪边就开向哪边</span><div class="stick" id="stick"><i></i></div></div>
+        <button class="fire-btn" id="fire-btn" type="button" aria-label="开火">开火</button>
+      </div>
+      <div class="controls" role="toolbar" aria-label="播放控制">
+        <button class="btn primary" id="btn-play" type="button">暂停</button>
+        <div class="seg" role="group" aria-label="播放速度">
+          <button type="button" data-speed="0.5" aria-pressed="false">0.5×</button>
+          <button type="button" data-speed="1" aria-pressed="true">1×</button>
+          <button type="button" data-speed="2" aria-pressed="false">2×</button>
+          <button type="button" data-speed="4" aria-pressed="false">4×</button>
+        </div>
+        <button class="btn" id="btn-next" type="button">跳过本局</button>
+        <label class="tog"><input type="checkbox" id="opt-think" checked><span>显示想法</span></label>
+        <label class="tog"><input type="checkbox" id="opt-replay"><span>击杀回放</span></label>
+        <label class="tog"><input type="checkbox" id="opt-sound"><span>音效</span></label>
+      </div>
+      <p class="legend" id="legend">显示想法时：<i>点线</i> 是计划路线，<i>长虚线</i> 是瞄准的弹道（圆点为反弹点），<i>红色虚圈</i> 表示正在躲子弹，头顶小字是它此刻的打算。快捷键：空格暂停，1–4 切换速度，N 跳过本局，T 开关想法，点画面跳过回放。点画面上的坦克或积分榜上的名字，右边的 LIVE 面板就改成显示它的实时决策。链接里的 #seed-数字 能重现同一场比赛。</p>
+      <p class="legend play-help" id="play-help" hidden><i>你在开 1 号橙色坦克。</i>方向键或 WASD：↑ 前进、↓ 倒车、← → 转向；空格开火（按一下打一发，场上最多 5 发）；P 暂停，N 跳过本局。手机上：在画面下方左边按住拖动指方向，右边点开火。人机对战固定 1 倍速。</p>
+    </section>
+
+    <aside class="desk">
+      <section class="panel" aria-label="积分榜">
+        <h2>SCOREBOARD <span>积分榜</span></h2>
+        <ol class="board" id="board"></ol>
+      </section>
+      <section class="panel" aria-label="实时解说和 AI 决策">
+        <div class="live-head">
+          <h2>LIVE <span id="live-title">实时解说</span></h2>
+          <select id="live-pick" aria-label="看全部解说，或者某一个 AI 的实时决策"><option value="-1">全部解说</option></select>
+        </div>
+        <ol class="feed" id="feed" aria-live="polite"></ol>
+        <div class="watch" id="watch" hidden>
+          <div class="w-head"><span class="sw" id="w-sw"></span><b id="w-name"></b><small id="w-badge"></small></div>
+          <p class="w-sub" id="w-stat"></p>
+          <p class="w-sub" id="w-desc"></p>
+          <p class="w-say" id="w-say"></p>
+          <dl class="w-grid">
+            <dt>油门</dt><dd><span class="w-bar"><i id="w-move"></i></span><span id="w-move-t"></span></dd>
+            <dt>转向</dt><dd><span class="w-bar"><i id="w-turn"></i></span><span id="w-turn-t"></span></dd>
+            <dt>开火</dt><dd id="w-fire"></dd>
+            <dt>瞄准</dt><dd id="w-aim"></dd>
+            <dt>危险</dt><dd id="w-dodge"></dd>
+            <dt>路线</dt><dd id="w-path"></dd>
+            <dt>位置</dt><dd id="w-pos"></dd>
+            <dt>思考</dt><dd id="w-ms"></dd>
+          </dl>
+          <h3 class="w-h">决策记录 <small>（最新的在上面）</small></h3>
+          <ol class="feed w-log" id="w-log"></ol>
+        </div>
+      </section>
+    </aside>
+  </main>
+
+  <section class="setup">
+    <div class="panel">
+      <h2>LINEUP <span>出场阵容</span></h2>
+      <div class="slots" id="slots"></div>
+      <div class="row"><button class="btn primary" id="btn-restart" type="button">按此阵容重新开赛</button></div>
+      <p class="note" id="lineup-msg">2 到 9 辆坦克。同一个 AI 可以上场多次；座位里选「你（玩家）」就能自己开。</p>
+      <div class="row" style="margin-top:8px">
+        <button class="btn" id="btn-human-duel" type="button">人机单挑</button>
+        <button class="btn" id="btn-human" type="button">人机混战</button>
+        <button class="btn" id="btn-contest" type="button" hidden>参赛 AI 混战</button>
+      </div>
+      <p class="note bad" id="contest-msg" hidden></p>
+      <ul class="bots" id="bot-list"></ul>
+    </div>
+    <div class="panel" id="import-panel">
+      <h2>IMPORT <span>导入你自己的 AI</span></h2>
+      <p class="desc">把下面的题目复制给任何一个大模型，让它写一个坦克 AI，再把它交回的代码贴到这里加载。这是大模型比赛用的闭卷题目（英文）：只给规则和观测数据，寻路、瞄准、躲弹都要它自己写。</p>
+      <div class="row" style="margin-bottom:8px">
+        <button class="btn" id="btn-copy-prompt" type="button">复制给大模型的题目（英文）</button>
+        <button class="btn" id="btn-template" type="button">填入示例代码</button>
+        <label class="btn file-btn" for="file-in">选择 .js 文件<input type="file" id="file-in" accept=".js,.txt,text/javascript"></label>
+      </div>
+      <textarea id="code" spellcheck="false" placeholder="registerAI({ name: '我的坦克', act(obs, mem) { … } });"></textarea>
+      <div class="row" style="margin-top:8px">
+        <button class="btn primary" id="btn-load" type="button">加载代码</button>
+      </div>
+      <p class="note" id="import-msg">每辆坦克的代码在自己的独立线程里运行，碰不到这个页面和其他坦克；单次思考超过 50 毫秒，这一局判负。加载过的 AI 会保存在这个浏览器里。</p>
+      <details class="prompt">
+        <summary>查看题目全文（英文：规则和接口说明）</summary>
+        <div class="prompt-box"><pre id="prompt-text"></pre></div>
+      </details>
+    </div>
+  </section>
+
+  <section class="panel tour" id="tour" aria-label="锦标赛">
+    <h2>TOURNAMENT <span>锦标赛</span></h2>
+    <p class="desc">在后台用固定种子快速打完，正在看的比赛不受影响。<b>单挑循环赛</b>：每两个 AI 在同一组迷宫上各打一遍，再交换出生位置打一遍。<b>混战</b>：所有选中的 AI 同场（3 到 9 个）。每辆坦克的代码在自己的线程里运行，单次思考超过 50 毫秒当局判负。</p>
+    <fieldset class="tour-pick"><legend>参赛的 AI</legend><div id="tour-pick"></div></fieldset>
+    <div class="row tour-opts">
+      <label>单挑：每对 <select id="tour-duel"><option value="0">不打</option><option value="4">4</option><option value="10" selected>10</option><option value="20">20</option><option value="40">40</option></select> 个迷宫 × 2</label>
+      <label>混战 <select id="tour-ffa"><option value="0">不打</option><option value="20">20</option><option value="60" selected>60</option><option value="100">100</option></select> 局</label>
+      <label>种子 <input id="tour-seed" type="number" min="1" max="999999999" value="2026" inputmode="numeric"></label>
+      <button class="btn primary" id="tour-go" type="button">开始锦标赛</button>
+      <button class="btn" id="tour-stop" type="button" hidden>停止</button>
+    </div>
+    <div class="tour-prog" id="tour-prog" hidden><div class="bar" role="progressbar" aria-label="锦标赛进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="tour-bar"><i></i></div><span id="tour-prog-text"></span></div>
+    <p class="note" id="tour-msg"></p>
+    <div id="tour-out"></div>
+  </section>
+</div>
+
+<script>
+// The whole game is this one function: the page calls it once; the tournament runs fresh copies of it in
+// workers (arenaMain.toString()), and the tools in tools/ run it under Node, where it skips the page.
+function arenaMain(opts) {
+'use strict';
+
+/* ===================== constants ===================== */
+const CELL = 64, COLS = 10, ROWS = 7, WT = 6, TR = 13, BR = 3, PAD = 24;
+const W = COLS * CELL, H = ROWS * CELL, WW = W + PAD * 2, HH = H + PAD * 2;
+const DT = 1 / 60, SPEED = 92, REV = 62, TURN = 3.4, BSPEED = 185, BLIFE = 5.5, BMAX = 5, COOLDOWN = 0.32, ROUND_MAX = 80;
+const MUZZLE = TR + 4, SELF_SAFE = 0.12, START_CD = 0.6, END_DELAY = 1.2;
+const FUT_DT = 1 / 30;   // step of the bullet look-ahead in the decision view
+const RULES = Object.freeze({ cell: CELL, cols: COLS, rows: ROWS, width: W, height: H, wallThickness: WT, tankRadius: TR, bulletRadius: BR, hitRadius: TR + BR, muzzle: MUZZLE, speed: SPEED, reverseSpeed: REV, turnRate: TURN, bulletSpeed: BSPEED, bulletLife: BLIFE, maxBullets: BMAX, fireCooldown: COOLDOWN, startCooldown: START_CD, selfSafe: SELF_SAFE, endDelay: END_DELAY, roundTime: ROUND_MAX, dt: DT });
+const SLOT_COLORS = ['#ff6b3d', '#5cc8ff', '#c49bff', '#ffd447', '#f2ede0', '#ff7eb3', '#2ee6c5', '#c9f27a', '#5d7bff'];
+const MAX_SLOTS = SLOT_COLORS.length;
+const LETTERS = 'ABCDEFGHIJ';
+const DC = [1, 0, -1, 0], DR = [0, 1, 0, -1];
+
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const wrap = a => { a %= Math.PI * 2; if (a > Math.PI) a -= Math.PI * 2; if (a < -Math.PI) a += Math.PI * 2; return a; };
+const adiff = (a, b) => wrap(b - a);
+const ref = (x, y) => LETTERS[clamp(Math.floor(x / CELL), 0, COLS - 1)] + (clamp(Math.floor(y / CELL), 0, ROWS - 1) + 1);
+const fmt = s => { s = Math.max(0, Math.floor(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+const pick = a => a[Math.random() * a.length | 0];
+function rng32(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+/* ===================== deterministic math ===================== */
+// Math.sin, cos, atan2, exp, pow… may differ in the last bit between browsers and Node (the language
+// allows it), and over a long round that drifts into a different result. These are musl's (fdlibm's)
+// algorithms written on + − × ÷ and sqrt, which every engine rounds the same way, so the game and the
+// Math object the AIs get give the same bits everywhere, within 1 ulp of the true value like the originals.
+// The source of this function is also shipped to the AI workers.
+function makeDMath() {
+  const F = new Float64Array(1), U = new Uint32Array(F.buffer);
+  const LE = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1, HI = LE ? 1 : 0, LO = LE ? 0 : 1;
+  const hiw = x => { F[0] = x; return U[HI]; };
+  const low = x => { F[0] = x; return U[LO]; };
+  const make = (h, l) => { U[HI] = h; U[LO] = l; return F[0]; };
+  const clearLow = x => { F[0] = x; U[LO] = 0; return F[0]; };
+  const pow2 = n => make((0x3ff + n) << 20, 0);   // exact 2^n for -1022 <= n <= 1023
+  // argument reduction: x = n·π/2 + (y0 + y1)
+  const toint = 6755399441055744, invpio2 = 6.36619772367581382433e-01, pio4 = 7.85398163397448278999e-01,
+    pio2_1 = 1.57079632673412561417e+00, pio2_1t = 6.07710050650619224932e-11,
+    pio2_2 = 6.07710050630396597660e-11, pio2_2t = 2.02226624879595063154e-21,
+    pio2_3 = 2.02226624871116645580e-21, pio2_3t = 8.47842766036889956997e-32;
+  let y0 = 0, y1 = 0;
+  function remPio2(x) {
+    let ix = hiw(x) & 0x7fffffff;
+    if (ix >= 0x413921fb) { x = x % 6.283185307179586; ix = hiw(x) & 0x7fffffff; }   // huge |x|: still the same everywhere
+    let fn = x * invpio2 + toint - toint, n = fn | 0, r = x - fn * pio2_1, w = fn * pio2_1t;
+    if (r - w < -pio4) { n--; fn--; r = x - fn * pio2_1; w = fn * pio2_1t; }
+    else if (r - w > pio4) { n++; fn++; r = x - fn * pio2_1; w = fn * pio2_1t; }
+    y0 = r - w;
+    const ex = ix >>> 20;
+    let ey = (hiw(y0) >>> 20) & 0x7ff;
+    if (ex - ey > 16) {
+      let t = r; w = fn * pio2_2; r = t - w; w = fn * pio2_2t - ((t - r) - w); y0 = r - w;
+      ey = (hiw(y0) >>> 20) & 0x7ff;
+      if (ex - ey > 49) { t = r; w = fn * pio2_3; r = t - w; w = fn * pio2_3t - ((t - r) - w); y0 = r - w; }
+    }
+    y1 = (r - y0) - w;
+    return n;
+  }
+  const S1 = -1.66666666666666324348e-01, S2 = 8.33333333332248946124e-03, S3 = -1.98412698298579493134e-04,
+    S4 = 2.75573137070700676789e-06, S5 = -2.50507602534068634195e-08, S6 = 1.58969099521155010221e-10;
+  function ksin(x, y, iy) {
+    const z = x * x, w = z * z, r = S2 + z * (S3 + z * S4) + z * w * (S5 + z * S6), v = z * x;
+    return iy === 0 ? x + v * (S1 + z * r) : x - ((z * (0.5 * y - v * r) - y) - v * S1);
+  }
+  const C1 = 4.16666666666666019037e-02, C2 = -1.38888888888741095749e-03, C3 = 2.48015872894767294178e-05,
+    C4 = -2.75573143513906633035e-07, C5 = 2.08757232129817482790e-09, C6 = -1.13596475577881948265e-11;
+  function kcos(x, y) {
+    const z = x * x, w0 = z * z, r = z * (C1 + z * (C2 + z * C3)) + w0 * w0 * (C4 + z * (C5 + z * C6)), hz = 0.5 * z, w = 1.0 - hz;
+    return w + (((1.0 - w) - hz) + (z * r - x * y));
+  }
+  const T = [3.33333333333334091986e-01, 1.33333333333201242699e-01, 5.39682539762260521377e-02, 2.18694882948595424599e-02,
+    8.86323982359930005737e-03, 3.59207910759131235356e-03, 1.45620945432529025516e-03, 5.88041240820264096874e-04,
+    2.46463134818469906812e-04, 7.81794442939557092300e-05, 7.14072491382608190305e-05, -1.85586374855275456654e-05,
+    2.59073051863633712884e-05], pio4lo = 3.06161699786838301793e-17;
+  function ktan(x, y, odd) {
+    const hx = hiw(x), big = (hx & 0x7fffffff) >= 0x3fe59428;
+    let sign = 0;
+    if (big) { sign = hx >>> 31; if (sign) { x = -x; y = -y; } x = (pio4 - x) + (pio4lo - y); y = 0.0; }
+    const z = x * x, w = z * z;
+    let r = T[1] + w * (T[3] + w * (T[5] + w * (T[7] + w * (T[9] + w * T[11]))));
+    let v = z * (T[2] + w * (T[4] + w * (T[6] + w * (T[8] + w * (T[10] + w * T[12])))));
+    let s = z * x;
+    r = y + z * (s * (r + v) + y) + s * T[0];
+    const ww = x + r;
+    if (big) { s = 1 - 2 * odd; v = s - 2.0 * (x + (r - ww * ww / (ww + s))); return sign ? -v : v; }
+    if (!odd) return ww;
+    const w0 = clearLow(ww), v2 = r - (w0 - x), a = -1.0 / ww, a0 = clearLow(a);
+    return a0 + a * (1.0 + a0 * w0 + a0 * v2);
+  }
+  function sin(x) {
+    x = +x;
+    const ix = hiw(x) & 0x7fffffff;
+    if (ix <= 0x3fe921fb) return ix < 0x3e500000 ? x : ksin(x, 0, 0);
+    if (ix >= 0x7ff00000) return x - x;
+    const n = remPio2(x);
+    switch (n & 3) { case 0: return ksin(y0, y1, 1); case 1: return kcos(y0, y1); case 2: return -ksin(y0, y1, 1); default: return -kcos(y0, y1); }
+  }
+  function cos(x) {
+    x = +x;
+    const ix = hiw(x) & 0x7fffffff;
+    if (ix <= 0x3fe921fb) return ix < 0x3e46a09e ? 1.0 : kcos(x, 0);
+    if (ix >= 0x7ff00000) return x - x;
+    const n = remPio2(x);
+    switch (n & 3) { case 0: return kcos(y0, y1); case 1: return -ksin(y0, y1, 1); case 2: return -kcos(y0, y1); default: return ksin(y0, y1, 1); }
+  }
+  function tan(x) {
+    x = +x;
+    const ix = hiw(x) & 0x7fffffff;
+    if (ix <= 0x3fe921fb) return ix < 0x3e400000 ? x : ktan(x, 0.0, 0);
+    if (ix >= 0x7ff00000) return x - x;
+    const n = remPio2(x);
+    return ktan(y0, y1, n & 1);
+  }
+  const atanhi = [4.63647609000806093515e-01, 7.85398163397448278999e-01, 9.82793723247329054082e-01, 1.57079632679489655800e+00];
+  const atanlo = [2.26987774529616870924e-17, 3.06161699786838301793e-17, 1.39033110312309984516e-17, 6.12323399573676603587e-17];
+  const aT = [3.33333333333329318027e-01, -1.99999999998764832476e-01, 1.42857142725034663711e-01, -1.11111104054623557880e-01,
+    9.09088713343650656196e-02, -7.69187620504482999495e-02, 6.66107313738753120669e-02, -5.83357013379057348645e-02,
+    4.97687799461593236017e-02, -3.65315727442169155270e-02, 1.62858201153657823623e-02];
+  function atan(x) {
+    x = +x;
+    let ix = hiw(x);
+    const sign = ix >>> 31;
+    ix &= 0x7fffffff;
+    let id;
+    if (ix >= 0x44100000) { if (x !== x) return x; return sign ? -atanhi[3] : atanhi[3]; }
+    if (ix < 0x3fdc0000) { if (ix < 0x3e400000) return x; id = -1; }
+    else {
+      x = Math.abs(x);
+      if (ix < 0x3ff30000) { if (ix < 0x3fe60000) { id = 0; x = (2.0 * x - 1.0) / (2.0 + x); } else { id = 1; x = (x - 1.0) / (x + 1.0); } }
+      else if (ix < 0x40038000) { id = 2; x = (x - 1.5) / (1.0 + 1.5 * x); }
+      else { id = 3; x = -1.0 / x; }
+    }
+    const z = x * x, w = z * z;
+    const s1 = z * (aT[0] + w * (aT[2] + w * (aT[4] + w * (aT[6] + w * (aT[8] + w * aT[10]))))), s2 = w * (aT[1] + w * (aT[3] + w * (aT[5] + w * (aT[7] + w * aT[9]))));
+    if (id < 0) return x - x * (s1 + s2);
+    const r = atanhi[id] - ((x * (s1 + s2) - atanlo[id]) - x);
+    return sign ? -r : r;
+  }
+  const PI = 3.1415926535897931160E+00, PI_LO = 1.2246467991473531772E-16;
+  function atan2(y, x) {
+    y = +y; x = +x;
+    if (x !== x || y !== y) return x + y;
+    let ix = hiw(x), iy = hiw(y);
+    const lx = low(x), ly = low(y);
+    if (((ix - 0x3ff00000) | lx) === 0) return atan(y);
+    const m = ((iy >>> 31) & 1) | ((ix >>> 30) & 2);
+    ix &= 0x7fffffff; iy &= 0x7fffffff;
+    if ((iy | ly) === 0) { switch (m) { case 0: case 1: return y; case 2: return PI; default: return -PI; } }
+    if ((ix | lx) === 0) return m & 1 ? -PI / 2 : PI / 2;
+    if (ix === 0x7ff00000) {
+      if (iy === 0x7ff00000) { switch (m) { case 0: return PI / 4; case 1: return -PI / 4; case 2: return 3 * PI / 4; default: return -3 * PI / 4; } }
+      switch (m) { case 0: return 0.0; case 1: return -0.0; case 2: return PI; default: return -PI; }
+    }
+    if (ix + (64 << 20) < iy || iy === 0x7ff00000) return m & 1 ? -PI / 2 : PI / 2;
+    const z = (m & 2) && iy + (64 << 20) < ix ? 0 : atan(Math.abs(y / x));
+    switch (m) { case 0: return z; case 1: return -z; case 2: return PI - (z - PI_LO); default: return (z - PI_LO) - PI; }
+  }
+  const pio2_hi = 1.57079632679489655800e+00, pio2_lo = 6.12323399573676603587e-17,
+    pS0 = 1.66666666666666657415e-01, pS1 = -3.25565818622400915405e-01, pS2 = 2.01212532134862925881e-01,
+    pS3 = -4.00555345006794114027e-02, pS4 = 7.91534994289814532176e-04, pS5 = 3.47933107596021167570e-05,
+    qS1 = -2.40339491173441421878e+00, qS2 = 2.02094576023350569471e+00, qS3 = -6.88283971605453293030e-01, qS4 = 7.70381505559019352791e-02;
+  const R = z => (z * (pS0 + z * (pS1 + z * (pS2 + z * (pS3 + z * (pS4 + z * pS5)))))) / (1.0 + z * (qS1 + z * (qS2 + z * (qS3 + z * qS4))));
+  function asin(x) {
+    x = +x;
+    const hx = hiw(x), ix = hx & 0x7fffffff;
+    if (ix >= 0x3ff00000) { if (((ix - 0x3ff00000) | low(x)) === 0) return x * pio2_hi + 7.52316384526264e-37; return NaN; }
+    if (ix < 0x3fe00000) { if (ix < 0x3e500000 && ix >= 0x00100000) return x; return x + x * R(x * x); }
+    const z = (1 - Math.abs(x)) * 0.5, s = Math.sqrt(z), r = R(z);
+    let out;
+    if (ix >= 0x3fef3333) out = pio2_hi - (2 * (s + s * r) - pio2_lo);
+    else { const f = clearLow(s), c = (z - f * f) / (s + f); out = 0.5 * pio2_hi - (2 * s * r - (pio2_lo - 2 * c) - (0.5 * pio2_hi - 2 * f)); }
+    return hx >>> 31 ? -out : out;
+  }
+  function acos(x) {
+    x = +x;
+    const hx = hiw(x), ix = hx & 0x7fffffff;
+    if (ix >= 0x3ff00000) { if (((ix - 0x3ff00000) | low(x)) === 0) return hx >>> 31 ? 2 * pio2_hi + 7.52316384526264e-37 : 0; return NaN; }
+    if (ix < 0x3fe00000) { if (ix <= 0x3c600000) return pio2_hi + 7.52316384526264e-37; return pio2_hi - (x - (pio2_lo - x * R(x * x))); }
+    if (hx >>> 31) { const z = (1.0 + x) * 0.5, s = Math.sqrt(z), w = R(z) * s - pio2_lo; return 2 * (pio2_hi - (s + w)); }
+    const z = (1.0 - x) * 0.5, s = Math.sqrt(z), df = clearLow(s), c = (z - df * df) / (s + df), w = R(z) * s + c;
+    return 2 * (df + w);
+  }
+  const ln2hi = 6.93147180369123816490e-01, ln2lo = 1.90821492927058770002e-10, invln2 = 1.44269504088896338700e+00,
+    P1 = 1.66666666666666019037e-01, P2 = -2.77777777770155933842e-03, P3 = 6.61375632143793436117e-05,
+    P4 = -1.65339022054652515390e-06, P5 = 4.13813679705723846039e-08;
+  function scalbn(y, n) {
+    if (n > 1023) { y *= pow2(1023); n -= 1023; if (n > 1023) { y *= pow2(1023); n -= 1023; if (n > 1023) n = 1023; } }
+    else if (n < -1022) { y *= pow2(-1022) * pow2(53); n += 1022 - 53; if (n < -1022) { y *= pow2(-1022) * pow2(53); n += 1022 - 53; if (n < -1022) n = -1022; } }
+    return y * pow2(n);
+  }
+  function exp(x) {
+    x = +x;
+    let hx = hiw(x);
+    const sign = hx >>> 31;
+    hx &= 0x7fffffff;
+    if (hx >= 0x4086232b) {
+      if (x !== x) return x;
+      if (x > 709.782712893383973096) return Infinity;
+      if (x < -745.13321910194110842) return 0;
+    }
+    let k = 0, hi, lo;
+    if (hx > 0x3fd62e42) {
+      k = hx >= 0x3ff0a2b2 ? (invln2 * x + (sign ? -0.5 : 0.5)) | 0 : 1 - sign - sign;
+      hi = x - k * ln2hi; lo = k * ln2lo; x = hi - lo;
+    } else if (hx > 0x3e300000) { k = 0; hi = x; lo = 0; }
+    else return 1 + x;
+    const xx = x * x, c = x - xx * (P1 + xx * (P2 + xx * (P3 + xx * (P4 + xx * P5)))), y = 1 + (x * c / (2 - c) - lo + hi);
+    return k === 0 ? y : scalbn(y, k);
+  }
+  const Lg1 = 6.666666666666735130e-01, Lg2 = 3.999999999940941908e-01, Lg3 = 2.857142874366239149e-01, Lg4 = 2.222219843214978396e-01,
+    Lg5 = 1.818357216161805012e-01, Lg6 = 1.531383769920937332e-01, Lg7 = 1.479819860511658591e-01;
+  function log(x) {
+    x = +x;
+    let hx = hiw(x), k = 0;
+    if (hx < 0x00100000 || hx >>> 31) {
+      if (x === 0) return -Infinity;
+      if (hx >>> 31 || x !== x) return NaN;
+      k -= 54; x *= 18014398509481984; hx = hiw(x);   // subnormal: scale up by 2^54
+    } else if (hx >= 0x7ff00000) return x;
+    else if (hx === 0x3ff00000 && low(x) === 0) return 0;
+    hx += 0x3ff00000 - 0x3fe6a09e;
+    k += (hx >>> 20) - 0x3ff;
+    hx = (hx & 0x000fffff) + 0x3fe6a09e;
+    x = make(hx, low(x));
+    const f = x - 1.0, hfsq = 0.5 * f * f, s = f / (2.0 + f), z = s * s, w = z * z;
+    const t1 = w * (Lg2 + w * (Lg4 + w * Lg6)), t2 = z * (Lg1 + w * (Lg3 + w * (Lg5 + w * Lg7))), Rr = t2 + t1, dk = k;
+    return s * (hfsq + Rr) + dk * ln2lo - hfsq + f + dk * ln2hi;
+  }
+  // pow: the exactly specified cases come from Math.pow; integer powers by repeated squaring, the rest
+  // as exp(y·log x) (about 1e-14 relative error for everyday numbers)
+  function pow(x, y) {
+    x = +x; y = +y;
+    if (y !== y || x !== x || y === 0 || x === 0 || !isFinite(x) || !isFinite(y)) return Math.pow(x, y);
+    const yInt = Math.floor(y) === y;
+    if (x < 0 && !yInt) return NaN;
+    if (y === 0.5) return Math.sqrt(x);
+    if (y === -0.5) return 1 / Math.sqrt(x);
+    if (y === 1.5) return x * Math.sqrt(x);
+    if (yInt && Math.abs(y) <= 1024) {
+      let n = Math.abs(y), b = x, r = 1;
+      while (n > 0) { if (n % 2 === 1) r *= b; n = Math.floor(n / 2); if (n) b *= b; }
+      return y < 0 ? 1 / r : r;
+    }
+    const v = exp(y * log(Math.abs(x)));
+    return x < 0 && y % 2 !== 0 ? -v : v;
+  }
+  function hypot(a, b) {
+    const n = arguments.length;
+    if (n === 2) {
+      a = Math.abs(+a); b = Math.abs(+b);
+      if (a === Infinity || b === Infinity) return Infinity;
+      if (a !== a || b !== b) return NaN;
+      const m = a > b ? a : b;
+      if (m > 1e-150 && m < 1e150) return Math.sqrt(a * a + b * b);
+    }
+    let max = 0, inf = false, nan = false;
+    const v = [];
+    for (let i = 0; i < n; i++) { const t = Math.abs(+arguments[i]); v.push(t); if (t === Infinity) inf = true; else if (t !== t) nan = true; else if (t > max) max = t; }
+    if (inf) return Infinity;
+    if (nan) return NaN;
+    if (max === 0) return 0;
+    let sum = 0;
+    for (const t of v) { const r = t / max; sum += r * r; }
+    return Math.sqrt(sum) * max;
+  }
+  const LN2 = 0.6931471805599453, LN10 = 2.302585092994046, TENS = new Map(Array.from({ length: 23 }, (_, i) => [Number('1e' + i), i]));
+  function cbrt(x) {
+    x = +x;
+    if (x === 0 || x !== x || !isFinite(x)) return x;
+    const a = Math.abs(x);
+    let t = exp(log(a) / 3);
+    t = t - (t * t * t - a) / (3 * t * t);
+    t = t - (t * t * t - a) / (3 * t * t);
+    return x < 0 ? -t : t;
+  }
+  // Kahan's forms: accurate expm1 / log1p from exp and log, then the hyperbolics on top of them (as fdlibm)
+  function expm1(x) { x = +x; const u = exp(x); if (u === 1) return x; const um = u - 1; if (um === -1) return -1; if (!isFinite(u)) return u; return um * (x / log(u)); }
+  function log1p(x) { x = +x; const u = 1 + x; if (u === 1) return x; if (!isFinite(u)) return log(u); return log(u) * (x / (u - 1)); }
+  function log2(x) {
+    x = +x;
+    if (x > 0 && x < Infinity) { const h = hiw(x); if ((h & 0xfffff) === 0 && low(x) === 0 && h >= 0x00100000) return (h >>> 20) - 1023; }
+    return log(x) / LN2;
+  }
+  function log10(x) { x = +x; const k = TENS.get(x); return k !== undefined ? k : log(x) / LN10; }
+  function sinh(x) {
+    x = +x;
+    const a = Math.abs(x);
+    if (a < 3.725290298461914e-9 || !isFinite(x)) return x;
+    let r;
+    if (a < 22) { const e = expm1(a); r = a < 1 ? (2 * e - e * e / (e + 1)) / 2 : (e + e / (e + 1)) / 2; }
+    else if (a < 709.78) r = exp(a) / 2;
+    else { const w = exp(a / 2); r = w / 2 * w; }
+    return x < 0 ? -r : r;
+  }
+  function cosh(x) {
+    x = Math.abs(+x);
+    if (x < 0.34657359027997264) { const e = expm1(x), w = 1 + e; return x < 2.7755575615628914e-17 ? 1 : 1 + (e * e) / (w + w); }
+    if (x < 22) { const e = exp(x); return e / 2 + 1 / (2 * e); }
+    if (x < 709.78) return exp(x) / 2;
+    const w = exp(x / 2); return w / 2 * w;
+  }
+  function tanh(x) {
+    x = +x;
+    const a = Math.abs(x);
+    if (x !== x) return x;
+    let r;
+    if (a < 5.551115123125783e-17) return x;
+    if (a < 1) { const e = expm1(-2 * a); r = -e / (e + 2); }
+    else if (a < 22) { const e = expm1(2 * a); r = 1 - 2 / (e + 2); }
+    else r = 1;
+    return x < 0 ? -r : r;
+  }
+  function asinh(x) {
+    x = +x;
+    const a = Math.abs(x);
+    if (a < 3.725290298461914e-9 || !isFinite(x)) return x;
+    let r;
+    if (a > 268435456) r = log(a) + LN2;
+    else if (a > 2) r = log(2 * a + 1 / (Math.sqrt(x * x + 1) + a));
+    else { const t = x * x; r = log1p(a + t / (1 + Math.sqrt(1 + t))); }
+    return x < 0 ? -r : r;
+  }
+  function acosh(x) {
+    x = +x;
+    if (x < 1 || x !== x) return NaN;
+    if (x > 268435456) return x === Infinity ? x : log(x) + LN2;
+    if (x === 1) return 0;
+    if (x > 2) { const t = x * x; return log(2 * x - 1 / (x + Math.sqrt(t - 1))); }
+    const t = x - 1;
+    return log1p(t + Math.sqrt(2 * t + t * t));
+  }
+  function atanh(x) {
+    x = +x;
+    const a = Math.abs(x);
+    if (a > 1 || x !== x) return NaN;
+    if (a === 1) return x > 0 ? Infinity : -Infinity;
+    if (a < 3.725290298461914e-9) return x;
+    let r;
+    if (a < 0.5) { const t = a + a; r = 0.5 * log1p(t + t * a / (1 - a)); }
+    else r = 0.5 * log1p((a + a) / (1 - a));
+    return x < 0 ? -r : r;
+  }
+  return Object.freeze({ sin, cos, tan, atan, atan2, asin, acos, exp, log, pow, hypot, cbrt, expm1, log1p, log2, log10, sinh, cosh, tanh, asinh, acosh, atanh });
+}
+const D = makeDMath();
+
+/* ===================== maze & geometry ===================== */
+function makeWorld(seed) {
+  const R = rng32(seed);
+  const V = Array.from({ length: COLS + 1 }, () => Array(ROWS).fill(true));
+  const Hz = Array.from({ length: COLS }, () => Array(ROWS + 1).fill(true));
+  const seen = new Uint8Array(COLS * ROWS);
+  const st = [[R() * COLS | 0, R() * ROWS | 0]];
+  seen[st[0][1] * COLS + st[0][0]] = 1;
+  while (st.length) {
+    const [c, r] = st[st.length - 1], nb = [];
+    if (c + 1 < COLS && !seen[r * COLS + c + 1]) nb.push([c + 1, r]);
+    if (c > 0 && !seen[r * COLS + c - 1]) nb.push([c - 1, r]);
+    if (r + 1 < ROWS && !seen[(r + 1) * COLS + c]) nb.push([c, r + 1]);
+    if (r > 0 && !seen[(r - 1) * COLS + c]) nb.push([c, r - 1]);
+    if (!nb.length) { st.pop(); continue; }
+    const [nc, nr] = nb[R() * nb.length | 0];
+    if (nc > c) V[nc][r] = false; else if (nc < c) V[c][r] = false; else if (nr > r) Hz[c][nr] = false; else Hz[c][r] = false;
+    seen[nr * COLS + nc] = 1; st.push([nc, nr]);
+  }
+  for (let c = 1; c < COLS; c++) for (let r = 0; r < ROWS; r++) if (V[c][r] && R() < 0.3) V[c][r] = false;
+  for (let c = 0; c < COLS; c++) for (let r = 1; r < ROWS; r++) if (Hz[c][r] && R() < 0.3) Hz[c][r] = false;
+  const rects = [], h = WT / 2;
+  for (let c = 0; c <= COLS; c++) { let r = 0; while (r < ROWS) { if (!V[c][r]) { r++; continue; } let e = r; while (e < ROWS && V[c][e]) e++; rects.push({ x0: c * CELL - h, y0: r * CELL - h, x1: c * CELL + h, y1: e * CELL + h }); r = e; } }
+  for (let r = 0; r <= ROWS; r++) { let c = 0; while (c < COLS) { if (!Hz[c][r]) { c++; continue; } let e = c; while (e < COLS && Hz[e][r]) e++; rects.push({ x0: c * CELL - h, y0: r * CELL - h, x1: e * CELL + h, y1: r * CELL + h }); c = e; } }
+  const buckets = [], m = CELL / 2;
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+    const bx0 = c * CELL - m, by0 = r * CELL - m, bx1 = (c + 1) * CELL + m, by1 = (r + 1) * CELL + m;
+    buckets.push(rects.filter(q => q.x1 > bx0 && q.x0 < bx1 && q.y1 > by0 && q.y0 < by1));
+  }
+  const pub = Object.freeze(rects.map(q => Object.freeze({ ...q })));
+  // open[r][c]: which sides of a cell have no wall (1 right, 2 down, 4 left, 8 up), handed to the AIs
+  const open = Object.freeze(Array.from({ length: ROWS }, (_, r) => Object.freeze(Array.from({ length: COLS }, (_, c) =>
+    (c + 1 < COLS && !V[c + 1][r] ? 1 : 0) | (r + 1 < ROWS && !Hz[c][r + 1] ? 2 : 0) | (c > 0 && !V[c][r] ? 4 : 0) | (r > 0 && !Hz[c][r] ? 8 : 0)))));
+  return { seed, V, Hz, rects, buckets, pub, open, df: [] };
+}
+const cellOf = (x, y) => ({ c: clamp(Math.floor(x / CELL), 0, COLS - 1), r: clamp(Math.floor(y / CELL), 0, ROWS - 1) });
+const near = (w, x, y) => w.buckets[clamp(Math.floor(y / CELL), 0, ROWS - 1) * COLS + clamp(Math.floor(x / CELL), 0, COLS - 1)];
+function isOpen(w, c, r, d) {
+  if (c < 0 || r < 0 || c >= COLS || r >= ROWS) return false;
+  if (d === 0) return c + 1 < COLS && !w.V[c + 1][r];
+  if (d === 1) return r + 1 < ROWS && !w.Hz[c][r + 1];
+  if (d === 2) return c > 0 && !w.V[c][r];
+  return r > 0 && !w.Hz[c][r];
+}
+function distField(w, c, r) {
+  const k0 = r * COLS + c;
+  if (w.df[k0]) return w.df[k0];
+  const d = new Int16Array(COLS * ROWS).fill(-1), q = [k0]; d[k0] = 0;
+  for (let i = 0; i < q.length; i++) {
+    const k = q[i], cc = k % COLS, rr = (k / COLS) | 0;
+    for (let dd = 0; dd < 4; dd++) if (isOpen(w, cc, rr, dd)) { const n = (rr + DR[dd]) * COLS + cc + DC[dd]; if (d[n] < 0) { d[n] = d[k] + 1; q.push(n); } }
+  }
+  return (w.df[k0] = d);
+}
+function pushOut(w, t) {
+  for (let it = 0; it < 2; it++) for (const q of near(w, t.x, t.y)) {
+    const cx = clamp(t.x, q.x0, q.x1), cy = clamp(t.y, q.y0, q.y1);
+    const dx = t.x - cx, dy = t.y - cy, d2 = dx * dx + dy * dy;
+    if (d2 >= TR * TR) continue;
+    if (d2 > 1e-8) { const d = Math.sqrt(d2), p = TR - d; t.x += dx / d * p; t.y += dy / d * p; }
+    else {
+      const l = t.x - q.x0, rr = q.x1 - t.x, u = t.y - q.y0, dn = q.y1 - t.y, m = Math.min(l, rr, u, dn);
+      if (m === l) t.x = q.x0 - TR; else if (m === rr) t.x = q.x1 + TR; else if (m === u) t.y = q.y0 - TR; else t.y = q.y1 + TR;
+    }
+  }
+  t.x = clamp(t.x, TR, W - TR); t.y = clamp(t.y, TR, H - TR);
+}
+function stepTank(w, t, move, turn, dt) {
+  t.a = wrap(t.a + turn * TURN * dt);
+  const sp = move >= 0 ? move * SPEED : move * REV;
+  t.x += D.cos(t.a) * sp * dt; t.y += D.sin(t.a) * sp * dt;
+  pushOut(w, t);
+}
+/* ── bullets: exact continuous collision ──
+   A bullet is a disc of radius BR. Its centre path meets each wall box grown by BR with rounded
+   corners (box ⊕ disc): a face reflects the velocity along an axis, a wall end reflects it about the
+   radial normal through the contact point. castCircle finds the first contact along a ray exactly,
+   and the engine (moveBullet), the shot paths the page draws and forecasts (trace) and line of sight
+   (los) all use it, so a drawn path is what the bullet will really do. */
+const SKIN = 1e-6;
+function castCircle(rects, x, y, dx, dy, maxD, r) {
+  let best = maxD, nx = 0, ny = 0, hit = false;
+  for (let i = 0; i < rects.length; i++) {
+    const q = rects[i], gx0 = q.x0 - r, gx1 = q.x1 + r, gy0 = q.y0 - r, gy1 = q.y1 + r;
+    let t0 = -Infinity, t1 = Infinity, axis = 0;
+    if (dx !== 0) { let a = (gx0 - x) / dx, b = (gx1 - x) / dx; if (a > b) { const tmp = a; a = b; b = tmp; } t0 = a; t1 = b; axis = 1; }
+    else if (x <= gx0 || x >= gx1) continue;
+    if (dy !== 0) { let a = (gy0 - y) / dy, b = (gy1 - y) / dy; if (a > b) { const tmp = a; a = b; b = tmp; } if (a > t0) { t0 = a; axis = 2; } if (b < t1) t1 = b; }
+    else if (y <= gy0 || y >= gy1) continue;
+    if (t1 <= Math.max(t0, 0) || t0 >= best) continue;   // misses the grown box, or farther than a contact already found
+    let cx, cy;                                           // wall corner to test when the contact is not on a face
+    if (t0 >= 0) {
+      const hx = x + dx * t0, hy = y + dy * t0;
+      if (axis === 1) {
+        if (hy >= q.y0 && hy <= q.y1) { best = t0; nx = dx > 0 ? -1 : 1; ny = 0; hit = true; continue; }
+        cx = dx > 0 ? q.x0 : q.x1; cy = hy < q.y0 ? q.y0 : q.y1;
+      } else {
+        if (hx >= q.x0 && hx <= q.x1) { best = t0; nx = 0; ny = dy > 0 ? -1 : 1; hit = true; continue; }
+        cy = dy > 0 ? q.y0 : q.y1; cx = hx < q.x0 ? q.x0 : q.x1;
+      }
+    } else {
+      // starts inside the grown box: touching or sunk (reflect now if heading inward), or in a corner cut-out
+      const px = clamp(x, q.x0, q.x1), py = clamp(y, q.y0, q.y1), ex = x - px, ey = y - py, e2 = ex * ex + ey * ey;
+      if (e2 <= r * r) {
+        let ux, uy;
+        if (e2 > 1e-18) { const e = Math.sqrt(e2); ux = ex / e; uy = ey / e; }
+        else { const l = x - q.x0, rr = q.x1 - x, u = y - q.y0, dn = q.y1 - y, m = Math.min(l, rr, u, dn); ux = m === l ? -1 : m === rr ? 1 : 0; uy = ux ? 0 : m === u ? -1 : 1; }
+        if (dx * ux + dy * uy < 0) { best = 0; nx = ux; ny = uy; hit = true; }
+        continue;
+      }
+      cx = px; cy = py;                                   // outside the rounded box while inside the square one: a corner
+    }
+    const fx = x - cx, fy = y - cy, b = fx * dx + fy * dy, c = fx * fx + fy * fy - r * r, disc = b * b - c;
+    if (disc < 0) continue;
+    const t = -b - Math.sqrt(disc);
+    if (t >= 0 && t < best) { best = t; nx = (fx + dx * t) / r; ny = (fy + dy * t) / r; hit = true; }
+  }
+  return hit ? { d: best, nx, ny } : null;
+}
+// moves a bullet for dt seconds, bouncing exactly (several times if it must); when `path` is given,
+// appends each bounce point and the end point as x, y pairs
+function moveBullet(w, b, dt, onBounce, path) {
+  const sp = D.hypot(b.vx, b.vy);
+  if (!sp) return;
+  let rem = sp * dt;
+  for (let k = 0; k < 8 && rem > 1e-9; k++) {
+    const dx = b.vx / sp, dy = b.vy / sp;
+    const h = castCircle(rem + BR <= CELL / 2 ? near(w, b.x, b.y) : w.rects, b.x, b.y, dx, dy, rem, BR);
+    if (!h) { b.x += dx * rem; b.y += dy * rem; rem = 0; break; }
+    b.x += dx * h.d + h.nx * SKIN; b.y += dy * h.d + h.ny * SKIN;
+    const vn = b.vx * h.nx + b.vy * h.ny;
+    b.vx -= 2 * vn * h.nx; b.vy -= 2 * vn * h.ny;
+    rem -= h.d; b.bounces++;
+    if (path) path.push(b.x, b.y);
+    if (onBounce) onBounce(b, b.x, b.y);
+  }
+  if (path) path.push(b.x, b.y);
+}
+// can a disc of radius pad travel straight from (x1,y1) to (x2,y2) without touching a wall?
+function los(w, x1, y1, x2, y2, pad) {
+  const dx = x2 - x1, dy = y2 - y1, d = D.hypot(dx, dy);
+  return d < 1e-9 || !castCircle(w.rects, x1, y1, dx / d, dy / d, d, pad);
+}
+// follow a shot from (x,y) at angle ang with the engine's own bounce rule; o.tanks are tested along
+// the way (moving ones led by how long the bullet takes to get there)
+function trace(w, x, y, ang, o) {
+  const maxB = o.maxBounces ?? 2, tanks = o.tanks || [], maxLen = o.maxLen ?? BSPEED * BLIFE;
+  let dx = D.cos(ang), dy = D.sin(ang), cum = 0, b = 0;
+  const pts = [{ x, y }];
+  for (let guard = 0; guard < 64; guard++) {
+    const rem = maxLen - cum;
+    if (rem <= 1e-9) return { points: pts, hit: null };
+    const h = castCircle(w.rects, x, y, dx, dy, rem, BR), seg = h ? h.d : rem;
+    let th = Infinity, ht = null;
+    for (const t of tanks) {
+      if (!t.alive) continue;
+      let cx = t.x, cy = t.y;
+      if (o.lead !== false && t.id !== o.shooter) {
+        const along = (t.x - x) * dx + (t.y - y) * dy, tm = (cum + Math.max(0, along)) / BSPEED;
+        cx += (t.vx || 0) * tm; cy += (t.vy || 0) * tm;
+      }
+      const fx = x - cx, fy = y - cy, bb = fx * dx + fy * dy, cc = fx * fx + fy * fy - (TR + BR) * (TR + BR), disc = bb * bb - cc;
+      if (disc < 0) continue;
+      const s = -bb - Math.sqrt(disc);
+      if (s >= 0 && s <= seg && s < th) { th = s; ht = t; }
+    }
+    if (ht) { pts.push({ x: x + dx * th, y: y + dy * th }); return { points: pts, hit: { id: ht.id, bounces: b, dist: cum + th } }; }
+    if (!h) { pts.push({ x: x + dx * rem, y: y + dy * rem }); return { points: pts, hit: null }; }
+    x += dx * h.d + h.nx * SKIN; y += dy * h.d + h.ny * SKIN; cum += h.d; pts.push({ x, y });
+    if (++b > maxB) return { points: pts, hit: null };
+    const vn = dx * h.nx + dy * h.ny;
+    dx -= 2 * vn * h.nx; dy -= 2 * vn * h.ny;
+    const l = D.hypot(dx, dy); dx /= l; dy /= l;
+  }
+  return { points: pts, hit: null };
+}
+
+/* ===================== spawn helpers ===================== */
+const NC = COLS * ROWS;
+const DIR_ANG = [0, Math.PI / 2, Math.PI, -Math.PI / 2];   // the heading through each side: right, down, left, up
+// which cell centres can see each other (a bullet-wide straight line), for fair spawns
+function visMatrix(w) {
+  if (w.vis) return w.vis;
+  const v = new Uint8Array(NC * NC);
+  for (let a = 0; a < NC; a++) {
+    v[a * NC + a] = 1;
+    const ax = (a % COLS + 0.5) * CELL, ay = (((a / COLS) | 0) + 0.5) * CELL;
+    for (let b = a + 1; b < NC; b++) {
+      const bx = (b % COLS + 0.5) * CELL, by = (((b / COLS) | 0) + 0.5) * CELL;
+      if (los(w, ax, ay, bx, by, BR)) v[a * NC + b] = v[b * NC + a] = 1;
+    }
+  }
+  return (w.vis = v);
+}
+
+/* ===================== the AIs ===================== */
+// Every AI is code: contest entries from contestants/ and AIs imported on the page (see "loading AI code"),
+// each run in the sandbox below. The person at the keyboard (or the touch screen) drives 'human'.
+const REGISTRY = new Map();
+REGISTRY.set('human', { id: 'human', name: '你', en: 'PLAYER', desc: '你自己开：方向键或 WASD 开车，空格开火，P 暂停；手机上用画面上的摇杆和开火键', human: true });
+
+/* ===================== game state ===================== */
+const G = {
+  world: null, tanks: [], bullets: [], particles: [], decals: [], treads: [], ring: [], banners: [], alpha: 1, matchSeed: 0,
+  slots: [], lineup: Array(MAX_SLOTS).fill(''), round: 0, t: 0, frame: 0, phase: 'play', endT: 0, interT: 0,
+  speed: 1, paused: false, think: true, replayOn: false, sound: false, shake: 0, mode: 'live', rp: null, pending: null,
+  lastReplayT: -99, replaysThisRound: 0, nextB: 1, lastNearT: -99, firstBlood: false, duel: false, reduced: false,
+  log: [], history: [], boxes: [], epoch: 0, human: null, noIsolation: false,
+};
+let UI = null;
+
+function buildSlots() {
+  const counts = {};
+  G.slots = [];
+  let human = false;
+  G.lineup.forEach((id, i) => {
+    const spec = id && REGISTRY.get(id);
+    if (!spec || (spec.human && human)) return;   // one player per keyboard
+    if (spec.human) human = true;
+    counts[id] = (counts[id] || 0) + 1;
+    G.slots.push({ slotIdx: i, botId: id, color: SLOT_COLORS[i], baseName: spec.name, name: spec.name, en: spec.en || 'CUSTOM', wins: 0, kills: 0, deaths: 0, suicides: 0, forfeits: 0, errors: 0, calls: 0, ms: 0, maxMs: 0, best: -1, streak: 0 });
+  });
+  for (const s of G.slots) if (counts[s.botId] > 1) s.name = s.baseName + ' ' + (G.slots.filter(x => x.botId === s.botId).indexOf(s) + 1);
+}
+// Everything that decides play (mazes, spawn cells, starting headings, the AIs' own Math.random) comes from
+// the match seed, so the same seed replays the same match; effects and commentary wording never affect play.
+const roundSeed = (matchSeed, round) => (rng32((matchSeed ^ Math.imul(round, 0x9E3779B1)) >>> 0)() * 4294967296) >>> 0;
+// firstRound lets a long match be played in pieces (the tournament): round r always gets roundSeed(seed, r)
+function newMatch(seed, firstRound) {
+  killBoxes();
+  buildSlots();
+  G.matchSeed = seed > 0 ? seed >>> 0 : 1 + (Math.random() * 999999 | 0);
+  if (UI) { try { history.replaceState(null, '', '#seed-' + G.matchSeed); } catch (e) { /* the frame may not allow it */ } }
+  G.round = Math.max(1, firstRound | 0) - 1;
+  if (UI) { UI.feed.textContent = ''; }
+  G.log = []; G.history = [];
+  G.human = G.slots.some(s => REGISTRY.get(s.botId).human);
+  newRound();
+  if (UI) onMatchStart();
+}
+// Fair spawns: after a random first cell, each next one is the cell farthest along the maze from those
+// already taken that none of them can see (a straight shot between centres); the cells are then dealt
+// to the seats in random order, so no seat is favoured.
+function spawnCells(n, rng, w) {
+  const V = visMatrix(w), near = new Array(NC).fill(99), taken = [];
+  const take = k => { taken.push(k); const df = distField(w, k % COLS, (k / COLS) | 0); for (let j = 0; j < NC; j++) near[j] = Math.min(near[j], df[j] < 0 ? 99 : df[j]); };
+  take(rng() * NC | 0);
+  while (taken.length < Math.min(n, NC)) {
+    let best = -1, bs = -Infinity;
+    for (let j = 0; j < NC; j++) {
+      if (taken.includes(j)) continue;
+      const s = near[j] - (taken.some(k => V[k * NC + j]) ? 100 : 0) + rng() * 0.9;
+      if (s > bs) { bs = s; best = j; }
+    }
+    take(best);
+  }
+  for (let i = taken.length - 1; i > 0; i--) { const j = rng() * (i + 1) | 0, tmp = taken[i]; taken[i] = taken[j]; taken[j] = tmp; }
+  return taken.map(k => ({ c: k % COLS, r: (k / COLS) | 0 }));
+}
+// fewer than two tanks (no AI loaded yet, or only the player): nothing runs, and the maze stays on screen
+// under a note on how to load AIs
+function goIdle() {
+  G.world = makeWorld(roundSeed(G.matchSeed, 1));
+  G.tanks = []; G.bullets = []; G.particles = []; G.decals = []; G.treads = []; G.ring = []; G.banners = [];
+  G.round = 0; G.t = 0; G.frame = 0; G.phase = 'idle'; G.mode = 'live'; G.rp = null; G.pending = null; G.human = false;
+  G.epoch++;
+  if (UI) { buildLayers(); UI.idle.hidden = false; }
+  say('还没有 AI 上场', 'start', '等待');
+  renderBoard();
+}
+function newRound() {
+  if (G.slots.length < 2) { goIdle(); return; }
+  G.round++;
+  const seed = roundSeed(G.matchSeed, G.round), rng = rng32(seed ^ 0x5BD1E995);
+  G.world = makeWorld(seed);
+  const cells = spawnCells(G.slots.length, rng, G.world);
+  G.tanks = G.slots.map((s, i) => {
+    const { c, r } = cells[i], open = [0, 1, 2, 3].filter(d => isOpen(G.world, c, r, d));   // start facing a way out
+    const a = DIR_ANG[open.length ? open[rng() * open.length | 0] : rng() * 4 | 0], x = (c + 0.5) * CELL, y = (r + 0.5) * CELL;
+    const spec = REGISTRY.get(s.botId);
+    return {
+      id: i, slot: i, name: s.name, color: s.color, botId: s.botId, x, y, a, ox: x, oy: y, oa: a,
+      vx: 0, vy: 0, alive: true, cd: START_CD, nb: 0, cmd: { move: 0, turn: 0, fire: false }, think: {}, err: false,
+      lastKill: -9, multi: 0, deathT: null, blocked: 0, px: 0, py: 0, odo: 0, tread: 0, recoil: 0, human: !!spec.human, box: null,
+    };
+  });
+  // every AI gets a runner of its own per seat (a worker when there are workers);
+  // it is kept for the whole match and replaced only if it died (timed out or crashed)
+  for (const t of G.tanks) {
+    const spec = REGISTRY.get(t.botId);
+    if (!spec.code) continue;
+    let b = G.boxes[t.slot];
+    if (!b || b.dead) b = G.boxes[t.slot] = openBox(spec);
+    t.box = b;
+    b.round({ me: t.id, rseed: (seed ^ Math.imul(t.slot + 1, 0x85EBCA6B)) >>> 0, walls: G.world.pub, open: G.world.open });
+  }
+  G.bullets = []; G.particles = []; G.decals = []; G.treads = []; G.ring = []; G.banners = [];
+  if (UI) buildLayers();
+  G.epoch++; IN.fireUntil = -1; G.nextB = 1;
+  G.t = 0; G.frame = 0; G.phase = 'play'; G.mode = 'live'; G.rp = null; G.pending = null;
+  if (UI) UI.idle.hidden = true;
+  G.replaysThisRound = 0; G.lastReplayT = -99; G.firstBlood = false; G.duel = G.tanks.length < 3;
+  say(`第 ${G.round} 局开战，${G.tanks.length} 辆坦克进入迷宫 ${G.matchSeed}·${G.round}`, 'start', '开局');
+  if (UI) for (const t of G.tanks) logD(t, 'round', `第 ${G.round} 局开始，出生在 ${ref(t.x, t.y)}`);
+  banner(`第 ${G.round} 局`, G.human ? '你是橙色坦克 · 方向键 / WASD 开车 · 空格开火' : G.tanks.map(t => t.name).join(' · '), '#d6ae63', 1.6);
+  renderBoard();
+}
+
+/* ===================== sandbox: where every AI's code runs ===================== */
+// Imported and contest code runs through makeRunner, one copy per tank. In the browser and in
+// tools/tournament.js each copy lives in a worker of its own: it cannot see the page or the other tanks,
+// an endless loop cannot freeze anything, and every call is timed (LIMITS: going over loses the round).
+// Where there are no workers the same runner runs in-process, so both ways give the same moves.
+// The point is to keep games running and fair, not to stop deliberately hostile code.
+const LIMITS = Object.freeze({ load: 5000, first: 1000, call: 50, grace: 500 });   // milliseconds
+const RUNNER_K = { CELL, COLS, ROWS, W, H, BR, DT, RULES };
+const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+const errText = e => String(e && e.message || e).slice(0, 160);
+function makeRunner(K) {
+  // Everything used here comes from K or is defined inside: this function's source is shipped to workers.
+  const RULES = Object.freeze(Object.assign({}, K.RULES));
+  let seed = 1;
+  const random = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  // the Math the AI code sees: the same bits in every browser and in Node, and a random reseeded every round
+  const D = makeDMath(), props = { random: { value: random } };
+  for (const k of Object.keys(D)) props[k] = { value: D[k] };
+  const SeededMath = Object.freeze(Object.create(Math, props));
+  const quiet = Object.freeze({ log() {}, info() {}, warn() {}, error() {}, debug() {}, table() {}, trace() {}, dir() {} });
+  const noLib = new Proxy({}, { get(_, k) { if (typeof k === 'symbol') return undefined; throw new Error(`闭卷比赛没有 lib（用到了 lib.${String(k)}），请自己实现`); } });
+  const HIDDEN = ['window', 'document', 'parent', 'top', 'postMessage', 'onmessage', 'addEventListener', 'removeEventListener', 'close', 'importScripts', 'fetch', 'XMLHttpRequest', 'WebSocket', 'Worker', 'SharedWorker', 'localStorage', 'sessionStorage', 'indexedDB', 'require', 'process', 'module', 'exports', 'setTimeout', 'setInterval'];
+  const freezeAll = o => { if (o && typeof o === 'object' && !Object.isFrozen(o)) { Object.freeze(o); for (const k of Object.keys(o)) freezeAll(o[k]); } return o; };
+  let src = '', idx = 0, spec = null, mem = {}, walls = [], open = [], me = 0;
+  // runs the file and keeps the idx-th AI it registers; returns [{ name }] for all of them
+  function evaluate() {
+    const specs = [];
+    const registerAI = s => { if (!s || typeof s.act !== 'function') throw new Error('registerAI 需要一个带 act(obs, mem) 函数的对象'); specs.push({ name: s.name, obj: s }); };
+    spec = null;
+    new Function('registerAI', 'Math', 'console', ...HIDDEN, src)(registerAI, SeededMath, quiet);
+    if (!specs.length) throw new Error('代码里没有调用 registerAI');
+    spec = specs[idx] || specs[0];
+    return specs.map(s => ({ name: s.name == null ? '' : String(s.name).slice(0, 40) }));
+  }
+  function load(code, index) { src = String(code); idx = index | 0; return evaluate(); }
+  // every round starts from a fresh run of the file with its own seed: nothing carries over from the
+  // last round, so any round of any match can be replayed on its own
+  function round(info) { seed = info.rseed | 0; walls = freezeAll(info.walls); open = freezeAll(info.open); me = info.me; mem = {}; evaluate(); }
+  function act(dyn) {
+    if (!spec) throw new Error('代码没有加载');
+    const bl = dyn.bullets;
+    for (let i = 0; i < bl.length; i++) Object.freeze(bl[i]);
+    Object.freeze(bl);
+    const tanks = dyn.tanks.map(b => Object.freeze(Object.assign({}, b, { me: b.id === me })));
+    const obs = Object.freeze({ me: tanks[me], tanks: Object.freeze(tanks), bullets: bl, walls, open, t: dyn.t, frame: dyn.frame, round: dyn.round, rules: RULES });
+    return clean(spec.obj.act(obs, mem, noLib));
+  }
+  // a plain copy of what act returned (so it can be posted back), with only the fields the game reads
+  function clean(r) {
+    if (!r || typeof r !== 'object') return {};
+    const o = { move: +r.move || 0, turn: +r.turn || 0, fire: !!r.fire };
+    if (r.say != null && r.say !== '') o.say = String(r.say).slice(0, 14);
+    if (Array.isArray(r.path)) { o.path = []; for (const p of r.path.slice(0, 30)) if (p && isFinite(p.x) && isFinite(p.y)) o.path.push({ x: +p.x, y: +p.y }); }
+    if (r.aim != null && r.aim !== '' && isFinite(r.aim)) o.aim = +r.aim;
+    if (r.dodging) o.dodging = true;
+    return o;
+  }
+  return { load, round, act };
+}
+// the message loop inside an AI worker (browser Web Worker or Node worker_threads)
+function workerMain(K, makeRunner) {
+  const node = typeof self === 'undefined';
+  const port = node ? require('worker_threads').parentPort : null;
+  const send = node ? m => port.postMessage(m) : self.postMessage.bind(self);
+  const listen = node ? f => port.on('message', f) : f => self.addEventListener('message', e => f(e.data));
+  const clock = typeof performance !== 'undefined' ? () => performance.now() : () => Date.now();
+  const errText = e => String(e && e.message || e).slice(0, 160);
+  const R = makeRunner(K);
+  listen(m => {
+    if (m.k === 'load') { try { send({ k: 'loaded', n: m.n, ok: true, names: R.load(m.code, m.index) }); } catch (e) { send({ k: 'loaded', n: m.n, ok: false, err: errText(e) }); } }
+    else if (m.k === 'round') {
+      const t0 = clock();
+      let ok = true, err = null;
+      try { R.round(m); } catch (e) { ok = false; err = errText(e); }
+      send({ k: 'rounded', n: m.n, ok, err, ms: clock() - t0 });
+    }
+    else if (m.k === 'act') {
+      const t0 = clock();
+      let res = null, err = null;
+      try { res = R.act(m.dyn); } catch (e) { err = errText(e); }
+      const ms = clock() - t0;
+      try { send({ k: 'res', n: m.n, res, err, ms }); } catch (e) { send({ k: 'res', n: m.n, res: null, err: errText(e), ms }); }
+    }
+  });
+}
+const WORKER_SRC = `'use strict';\n${makeDMath.toString()}\n${makeRunner.toString()}\n(${workerMain.toString()})(${JSON.stringify(RUNNER_K)}, makeRunner);`;
+// spawner(src) → { post, on, onError, kill } for a new worker running src, or null where there are none
+let spawner = null;
+function browserSpawner() {
+  if (typeof Worker === 'undefined' || typeof Blob === 'undefined' || typeof URL === 'undefined' || !URL.createObjectURL) return null;
+  const urls = new Map();
+  return src => {
+    let url = urls.get(src);
+    if (!url) { url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); urls.set(src, url); }
+    const w = new Worker(url);
+    let onErr = null;
+    w.onerror = e => { if (e && e.preventDefault) e.preventDefault(); if (onErr) onErr(String((e && e.message) || '线程出错')); };
+    return { post: m => w.postMessage(m), on: f => { w.onmessage = e => f(e.data); }, onError: f => { onErr = f; }, kill: () => w.terminate() };
+  };
+}
+spawner = browserSpawner();
+function setSpawner(f) { spawner = f; }
+// one tank's AI in a worker. act(dyn) resolves to { res, err, ms } or { fail: 'timeout' | 'load' | 'crash', … }
+function makeBox(spec) {
+  const w = spawner(WORKER_SRC);
+  const box = { local: false, dead: false, first: true, crashed: null };
+  const waiting = new Map();   // request number → { resolve, timer }
+  let seq = 0, heard = false, fallback = null, lastRound = null;
+  // post a message and wait for the answer with the same number, at most ms (then the worker is ended)
+  const request = (msg, ms) => new Promise(resolve => {
+    if (box.dead) { resolve({ crash: box.crashed || '线程已结束' }); return; }
+    const n = ++seq;
+    waiting.set(n, { resolve, timer: setTimeout(() => { if (waiting.delete(n)) { resolve({ late: true }); box.kill(); } }, ms) });
+    w.post(Object.assign({ n }, msg));
+  });
+  w.on(m => { heard = true; const p = m && waiting.get(m.n); if (p) { waiting.delete(m.n); clearTimeout(p.timer); p.resolve(m); } });
+  w.onError(msg => {
+    if (!heard && !fallback) {   // the worker never started: this page cannot run workers, so play on in-process
+      spawner = null; G.noIsolation = true;
+      fallback = localBox(spec);
+      if (lastRound) fallback.round(lastRound);
+    }
+    box.crashed = msg || '线程出错'; box.kill();
+  });
+  box.kill = () => {
+    if (box.dead) return;
+    box.dead = true;
+    try { w.kill(); } catch (e) { /* already gone */ }
+    for (const p of waiting.values()) { clearTimeout(p.timer); p.resolve({ crash: box.crashed || '线程已结束' }); }
+    waiting.clear();
+  };
+  const slow = LIMITS.load + LIMITS.grace;
+  const loaded = request({ k: 'load', code: spec.code, index: spec.index || 0 }, slow);
+  let roundReady = loaded;
+  box.round = info => {
+    lastRound = info;
+    if (fallback) { fallback.round(info); return; }
+    box.first = true;
+    roundReady = loaded.then(L => (L.ok ? request({ k: 'round', me: info.me, rseed: info.rseed, walls: info.walls, open: info.open }, slow) : L));
+  };
+  box.act = async dyn => {
+    if (fallback) return fallback.actSync(dyn);
+    const R = await roundReady;
+    if (fallback) return fallback.actSync(dyn);
+    if (R.late || R.ms > LIMITS.load) return { fail: 'timeout', ms: R.ms || slow, limit: LIMITS.load };
+    if (R.crash) return { fail: 'crash', err: R.crash };
+    if (!R.ok) return { fail: 'load', err: R.err };
+    const limit = box.first ? LIMITS.first : LIMITS.call;
+    box.first = false;
+    const m = await request({ k: 'act', dyn }, limit + LIMITS.grace);
+    if (m.late) return { fail: 'timeout', ms: limit + LIMITS.grace, limit };
+    if (m.crash) return { fail: 'crash', err: m.crash };
+    if (m.ms > limit) return { fail: 'timeout', ms: m.ms, limit };
+    return { res: m.res, err: m.err, ms: m.ms };
+  };
+  return box;
+}
+// the same runner in-process (no workers here, or tools that want speed): the limits are checked after
+// each call returns, so a slow call still loses the round, but an endless loop cannot be stopped
+function localBox(spec) {
+  const R = makeRunner(RUNNER_K);
+  let loadFail = null, fail = null, first = true;
+  try { R.load(spec.code, spec.index || 0); } catch (e) { loadFail = { fail: 'load', err: errText(e) }; }
+  const box = {
+    local: true, dead: false,
+    round: info => {
+      first = true; fail = loadFail;
+      if (fail) return;
+      const t0 = now();
+      try { R.round(info); } catch (e) { fail = { fail: 'load', err: errText(e) }; }
+      const ms = now() - t0;
+      if (!fail && ms > LIMITS.load) fail = { fail: 'timeout', ms, limit: LIMITS.load };
+    },
+    actSync: dyn => {
+      if (fail) return fail;
+      const limit = first ? LIMITS.first : LIMITS.call, t0 = now();
+      first = false;
+      let res = null, err = null;
+      try { res = R.act(dyn); } catch (e) { err = errText(e); }
+      const ms = now() - t0;
+      return ms > limit ? { fail: 'timeout', ms, limit } : { res, err, ms };
+    },
+    kill: () => { box.dead = true; },
+  };
+  box.act = dyn => Promise.resolve(box.actSync(dyn));
+  return box;
+}
+function openBox(spec) {
+  if (spawner && !spec.inProcess) { try { return makeBox(spec); } catch (e) { spawner = null; G.noIsolation = true; } }
+  return localBox(spec);
+}
+function killBoxes() { for (const b of G.boxes) if (b) b.kill(); G.boxes = []; for (const t of G.tanks) t.box = null; }
+// runs a file once in a throwaway worker to read the names it registers: { ok, names: [{ name }] } or { ok: false, err }
+function probeCode(code) {
+  const inProcess = () => { try { return { ok: true, names: makeRunner(RUNNER_K).load(code, 0) }; } catch (e) { return { ok: false, err: errText(e) }; } };
+  if (!spawner) return Promise.resolve(inProcess());
+  let w;
+  try { w = spawner(WORKER_SRC); } catch (e) { spawner = null; G.noIsolation = true; return Promise.resolve(inProcess()); }
+  return new Promise(resolve => {
+    const done = r => { clearTimeout(timer); try { w.kill(); } catch (e) { /* gone */ } resolve(r); };
+    const timer = setTimeout(() => done({ ok: false, err: `加载代码超过 ${LIMITS.load / 1000} 秒` }), LIMITS.load + LIMITS.grace);
+    let heard = false;
+    w.on(m => { heard = true; if (m && m.k === 'loaded') done(m.ok ? { ok: true, names: m.names } : { ok: false, err: m.err }); });
+    w.onError(msg => {
+      if (heard) { done({ ok: false, err: msg }); return; }
+      spawner = null; G.noIsolation = true;   // the worker never started: this page cannot run workers
+      done(inProcess());
+    });
+    w.post({ k: 'load', code, index: 0 });
+  });
+}
+
+/* ===================== AI calls ===================== */
+// The player's input: held keys, the touch stick (a direction to drive in) and a short fire buffer, so a
+// tap during the cooldown still fires as soon as it can.
+const IN = { up: false, down: false, left: false, right: false, stick: null, fireUntil: -1 };
+function humanCmd(t) {
+  let move = (IN.up ? 1 : 0) - (IN.down ? 1 : 0), turn = (IN.right ? 1 : 0) - (IN.left ? 1 : 0);
+  const s = IN.stick, mag = s ? Math.min(1, D.hypot(s.x, s.y)) : 0;
+  if (mag > 0.2) {   // turn toward the stick, drive once roughly facing that way
+    const d = adiff(t.a, D.atan2(s.y, s.x)), ad = Math.abs(d);
+    turn = clamp(d / (TURN * DT), -1, 1);
+    move = ad < 0.45 ? mag : ad < 1.3 ? mag * (1.3 - ad) / 0.85 : 0;
+  }
+  return { move, turn, fire: IN.fireUntil >= G.t };
+}
+function applyRes(t, res) {
+  res = res && typeof res === 'object' ? res : {};
+  t.cmd = { move: clamp(+res.move || 0, -1, 1), turn: clamp(+res.turn || 0, -1, 1), fire: !!res.fire };
+  const path = Array.isArray(res.path) ? res.path.slice(0, 30).filter(p => p && isFinite(p.x) && isFinite(p.y)) : null;
+  t.think = { say: res.say != null ? String(res.say).slice(0, 14) : '', path, aim: res.aim != null && isFinite(res.aim) ? +res.aim : null, dodging: !!res.dodging };
+  if (UI) trackDecision(t);
+}
+function noteErr(t, msg) {
+  G.slots[t.slot].errors++;
+  if (!t.err) { t.err = true; say(`${t.name} 的代码出错：${String(msg).slice(0, 80)}`, 'err', '出错'); if (UI) logD(t, 'err', '代码出错：' + String(msg).slice(0, 60)); }
+}
+const timed = (s, ms) => { s.calls++; s.ms += ms; if (ms > s.maxMs) s.maxMs = ms; };
+// the player and in-process runners answer right away
+function thinkLocal(t, c) {
+  if (t.human) applyRes(t, humanCmd(t));
+  else if (t.box) boxResult(t, t.box.actSync(c.dyn || (c.dyn = dynOf(c))));
+  else applyRes(t, null);
+}
+function boxResult(t, r) {
+  if (r.fail) {
+    if (G.phase === 'play') forfeit(t, r);
+    else applyRes(t, null);   // the round is already decided: just stand still
+    return;
+  }
+  t.lastMs = r.ms;
+  timed(G.slots[t.slot], r.ms);
+  if (r.err) noteErr(t, r.err);
+  applyRes(t, r.res);
+}
+// code that ran over its time, failed to load or crashed loses the round: the tank is taken out
+function forfeit(t, r) {
+  const s = G.slots[t.slot];
+  const why = r.fail === 'timeout' ? (r.limit === LIMITS.load ? `的代码加载超过 ${LIMITS.load / 1000} 秒` : `思考超时（${Math.round(r.ms)} 毫秒，上限 ${r.limit}）`)
+    : r.fail === 'load' ? `的代码没能加载（${String(r.err || '').slice(0, 60)}）` : `的代码崩溃了（${String(r.err || '').slice(0, 60)}）`;
+  t.alive = false; t.deathT = G.t; t.dx = t.x; t.dy = t.y; t.da = t.a; t.cmd = { move: 0, turn: 0, fire: false }; t.think = {};
+  s.deaths++; s.forfeits++;
+  explode(t);
+  say(`${t.name} ${why}，这一局判负出局`, 'err', '判负');
+  if (UI) logD(t, 'dead', '判负出局：' + why.replace(/^的/, ''));
+  const alive = G.tanks.filter(x => x.alive);
+  if (!G.duel && alive.length === 2) { G.duel = true; say(`只剩 ${alive[0].name} 和 ${alive[1].name}，进入决斗`, 'start', '决斗'); }
+  renderBoard();
+}
+
+/* ===================== simulation step ===================== */
+// A step reads the state (stepBegin), asks every tank's AI (think), then moves everything (stepEnd).
+// AIs in workers answer asynchronously, so the page and the tournament await them (stepAsync); with
+// only the player and in-process runners (the tools under Node) a step runs straight through (step).
+function stepBegin() {
+  if (G.phase === 'idle') return null;
+  if (G.phase === 'intermission') {
+    for (const t of G.tanks) { t.ox = t.x; t.oy = t.y; t.oa = t.a; }
+    G.interT -= DT; updateFx(DT); if (G.interT <= 0) newRound();
+    return null;
+  }
+  G.t += DT; G.frame++;
+  const counts = new Array(G.tanks.length).fill(0);
+  for (const b of G.bullets) counts[b.owner]++;
+  for (const t of G.tanks) t.nb = counts[t.id];
+  // canFire: with fire set this frame the shot goes off (unless the muzzle is blocked); the cooldown drops by DT first
+  const base = G.tanks.map(t => Object.freeze({ id: t.id, name: t.name, x: t.x, y: t.y, angle: t.a, vx: t.vx, vy: t.vy, alive: t.alive, bullets: t.nb, cooldown: Math.max(0, t.cd), canFire: t.alive && t.cd - DT <= 0 && t.nb < BMAX, blocked: t.blocked }));
+  const bl = Object.freeze(G.bullets.map(b => Object.freeze({ id: b.id, x: b.x, y: b.y, vx: b.vx, vy: b.vy, owner: b.owner, age: b.age, bounces: b.bounces })));
+  return { base, bl, dyn: null, epoch: G.epoch };
+}
+const dynOf = c => ({ t: G.t, frame: G.frame, round: G.round, tanks: c.base, bullets: c.bl });
+const needsAsync = () => G.tanks.some(t => t.alive && t.box && !t.box.local);
+function thinkSync(c) { for (const t of G.tanks) if (t.alive) thinkLocal(t, c); }
+async function thinkAsync(c) {
+  const waits = [];
+  for (const t of G.tanks) {
+    if (!t.alive) continue;
+    if (t.box && !t.box.local) waits.push(t.box.act(c.dyn || (c.dyn = dynOf(c))).then(r => [t, r]));
+    else thinkLocal(t, c);
+  }
+  if (!waits.length) return;
+  const done = await Promise.all(waits);
+  if (c.epoch !== G.epoch) return;
+  for (const [t, r] of done) boxResult(t, r);   // in seat order, so forfeits are announced the same way every time
+}
+function step() {
+  if (needsAsync()) throw new Error('this match has AIs in workers: use stepAsync()');
+  const c = stepBegin();
+  if (c) { thinkSync(c); stepEnd(c); }
+}
+async function stepAsync() {
+  const c = stepBegin();
+  if (!c) return;
+  await thinkAsync(c);
+  if (c.epoch === G.epoch) stepEnd(c);
+}
+function stepEnd() {
+  for (const t of G.tanks) { t.ox = t.x; t.oy = t.y; t.oa = t.a; }   // previous pose, for drawing between steps
+  for (const t of G.tanks) {
+    if (!t.alive) continue;
+    const px = t.x, py = t.y;
+    stepTank(G.world, t, t.cmd.move, t.cmd.turn, DT);
+    t.vx = (t.x - px) / DT; t.vy = (t.y - py) / DT; t.cd -= DT; t.px = px; t.py = py;
+    const moved = (t.x - px) * D.cos(t.a) + (t.y - py) * D.sin(t.a);
+    t.odo += moved; t.tread += Math.abs(moved); t.recoil = Math.max(0, t.recoil - DT / 0.15);
+    if (t.tread >= 6 && UI && G.treads.length < 6000) { t.tread = 0; addDecal({ kind: 'tread', x: t.x, y: t.y, a: t.a }); }
+    if (t.cmd.move && G.frame % 4 === 0) G.particles.push({ x: t.x - D.cos(t.a) * 12, y: t.y - D.sin(t.a) * 12, vx: 0, vy: 0, life: 0.6, max: 0.6, size: 2.2, color: 'rgba(10,22,17,.55)', kind: 'dust' });
+  }
+  for (let i = 0; i < G.tanks.length; i++) for (let j = i + 1; j < G.tanks.length; j++) {
+    const a = G.tanks[i], b = G.tanks[j];
+    if (!a.alive || !b.alive) continue;
+    const dx = b.x - a.x, dy = b.y - a.y, d = D.hypot(dx, dy);
+    if (d > 0 && d < TR * 2) { const p = (TR * 2 - d) / 2; a.x -= dx / d * p; a.y -= dy / d * p; b.x += dx / d * p; b.y += dy / d * p; pushOut(G.world, a); pushOut(G.world, b); }
+  }
+  for (const t of G.tanks) {   // how much of the commanded motion walls or other tanks swallowed (0 free … 1 jammed)
+    if (!t.alive) continue;
+    const want = Math.abs(t.cmd.move) * (t.cmd.move >= 0 ? SPEED : REV) * DT;
+    t.blocked = want > 0.3 ? t.blocked * 0.7 + 0.3 * clamp(1 - D.hypot(t.x - t.px, t.y - t.py) / want, 0, 1) : t.blocked * 0.7;
+  }
+  for (const t of G.tanks) if (t.alive && t.cmd.fire && t.cd <= 0 && t.nb < BMAX) shoot(t);
+  const keep = [];
+  for (const b of G.bullets) {
+    b.age += DT;
+    const seg = [b.x, b.y];                  // this frame's path: start, each bounce, end
+    moveBullet(G.world, b, DT, onBounce, seg);
+    const hit = G.phase === 'play' ? firstTankHit(b, seg) : null;
+    if (hit) seg.length = hit.i + 2, seg.push(hit.x, hit.y), b.x = hit.x, b.y = hit.y;
+    b.seg = seg;
+    for (let i = 2; i < seg.length; i += 2) b.trail.push(seg[i], seg[i + 1]);
+    if (b.trail.length > 18) b.trail.splice(0, b.trail.length - 18);
+    if (hit) { kill(hit.t, b); continue; }
+    trackNearMiss(b, seg);
+    if (b.age > BLIFE) { for (let k = 0; k < 4; k++) spark(b.x, b.y, '#9fb8ab', 40); continue; }
+    keep.push(b);
+  }
+  G.bullets = keep;
+  G.ring.push({ t: G.t, tk: G.tanks.map(t => t.alive ? [t.x, t.y, t.a] : null), bl: G.bullets.map(b => b.seg.length > 4 ? [b.x, b.y, b.owner, b.id, b.seg] : [b.x, b.y, b.owner, b.id]) });
+  if (G.ring.length > 220) G.ring.shift();
+  updateFx(DT);
+  const alive = G.tanks.filter(t => t.alive);
+  if (G.phase === 'play') {
+    if (alive.length <= 1 && G.tanks.length > 1) { G.phase = 'ending'; G.endT = END_DELAY; }
+    else if (G.t > ROUND_MAX) endRound(null, 'timeout');
+  } else if (G.phase === 'ending') {
+    G.endT -= DT;
+    if (G.endT <= 0) endRound(alive.length === 1 ? alive[0] : null, alive.length ? 'win' : 'wipe');
+  }
+  if (G.pending && G.t >= G.pending.at) { const ev = G.pending.ev; G.pending = null; startReplay(ev); }
+}
+function shoot(t) {
+  const mx = t.x + D.cos(t.a) * MUZZLE, my = t.y + D.sin(t.a) * MUZZLE;
+  if (!los(G.world, t.x, t.y, mx, my, BR)) {   // muzzle against a wall: no shot, no cooldown used
+    if (UI && G.t - (t.dBlockT ?? -9) > 2) { t.dBlockT = G.t; logD(t, 'block', '想开火，但炮口贴着墙，打不出去'); }
+    return;
+  }
+  if (t.human) IN.fireUntil = -1;
+  G.bullets.push({ id: G.nextB++, owner: t.id, x: mx, y: my, vx: D.cos(t.a) * BSPEED, vy: D.sin(t.a) * BSPEED, age: 0, bounces: 0, path: [{ x: mx, y: my }], trail: [mx, my], near: {}, color: t.color });
+  t.cd = COOLDOWN; t.nb++; t.recoil = 1;
+  if (UI) logD(t, 'fire', shotText(t, mx, my));
+  G.particles.push({ x: mx, y: my, vx: 0, vy: 0, life: 0.09, max: 0.09, size: 7, color: '#fff3c4', kind: 'flash' });
+  sfx('shot');
+}
+function onBounce(b, x, y) {
+  b.path.push({ x, y });
+  for (let k = 0; k < 3; k++) spark(x, y, '#ffe2a0', 70);
+  sfx('tick');
+}
+// first tank the bullet's path touches this frame (tanks have already moved; a bullet cannot hurt its
+// owner during its first 0.12 s); i is the index in seg where the touching leg starts
+function firstTankHit(b, seg) {
+  const R = TR + BR;
+  for (let i = 0; i + 3 < seg.length; i += 2) {
+    const ax = seg[i], ay = seg[i + 1], ex = seg[i + 2] - ax, ey = seg[i + 3] - ay, len = D.hypot(ex, ey);
+    let best = null;
+    for (const t of G.tanks) {
+      if (!t.alive || (t.id === b.owner && b.age < SELF_SAFE)) continue;
+      const fx = ax - t.x, fy = ay - t.y, c = fx * fx + fy * fy - R * R;
+      let s = 0;
+      if (c > 0) {
+        if (len < 1e-9) continue;
+        const bb = (fx * ex + fy * ey) / len, disc = bb * bb - c;
+        if (disc < 0 || bb > 0) continue;
+        s = -bb - Math.sqrt(disc);
+        if (s > len) continue;
+      }
+      if (!best || s < best.s) best = { t, s, i, x: ax + (len ? ex / len * s : 0), y: ay + (len ? ey / len * s : 0) };
+    }
+    if (best) return best;
+  }
+  return null;
+}
+const segDist = (px, py, ax, ay, bx, by) => {
+  const ex = bx - ax, ey = by - ay, l2 = ex * ex + ey * ey, u = l2 ? clamp(((px - ax) * ex + (py - ay) * ey) / l2, 0, 1) : 0;
+  return D.hypot(px - ax - ex * u, py - ay - ey * u);
+};
+// a bullet that passes within 4 units of a tank without hitting it is announced as a near miss
+function trackNearMiss(b, seg) {
+  for (const t of G.tanks) {
+    if (!t.alive) continue;
+    let d = Infinity;
+    for (let i = 0; i + 3 < seg.length; i += 2) d = Math.min(d, segDist(t.x, t.y, seg[i], seg[i + 1], seg[i + 2], seg[i + 3]));
+    const cl = d - TR - BR;
+    if (cl < 12) b.near[t.id] = Math.min(b.near[t.id] ?? 99, cl);
+    else if (b.near[t.id] !== undefined) {
+      const m = b.near[t.id]; delete b.near[t.id];
+      if (m < 4 && !(t.id === b.owner && b.age < 0.6)) nearMiss(t, b);
+    }
+  }
+}
+function pathLength(p) { let s = 0; for (let i = 1; i < p.length; i++) s += D.hypot(p[i].x - p[i - 1].x, p[i].y - p[i - 1].y); return s; }
+function kill(v, b) {
+  v.alive = false; v.deathT = G.t; v.dx = v.x; v.dy = v.y; v.da = v.a;
+  const k = G.tanks[b.owner], self = k === v;
+  const vs = G.slots[v.slot], ks = G.slots[k.slot];
+  vs.deaths++;
+  b.path.push({ x: b.x, y: b.y });
+  let multi = 1;
+  if (UI) {
+    const via = b.bounces ? `反弹 ${b.bounces} 次的子弹` : '子弹';
+    logD(v, 'dead', self ? `被自己${via}击中，出局` : `被 ${k.name} 的${via}击中，出局`);
+    if (!self) logD(k, 'kill', `击毁 ${v.name}（${b.bounces ? `子弹反弹 ${b.bounces} 次` : '直射'}）`);
+  }
+  if (self) vs.suicides++;
+  else {
+    ks.kills++; ks.best = Math.max(ks.best, b.bounces);
+    k.multi = G.t - k.lastKill < 3 ? k.multi + 1 : 1; k.lastKill = G.t; multi = k.multi;
+  }
+  const ev = { killer: k, victim: v, self, bounces: b.bounces, path: b.path.slice(), t: G.t, bulletId: b.id, multi, killerDead: !self && !k.alive, travel: pathLength(b.path), at: ref(v.x, v.y) };
+  explode(v);
+  const aliveN = G.tanks.filter(t => t.alive).length;
+  say(killLine(ev), ev.self ? 'self' : (ev.bounces >= 2 || ev.multi >= 2 || ev.killerDead) ? 'trick' : 'kill', ev.self ? '自毁' : ev.bounces ? '反弹击杀' : '击杀');
+  G.firstBlood = true;
+  const big = ev.multi >= 3 ? `${ev.multi} 连杀！` : ev.multi === 2 ? '双杀！' : ev.killerDead ? '遗弹击杀' : ev.bounces >= 2 ? `${ev.bounces} 次反弹！` : ev.self && ev.bounces ? '自己打自己' : '';
+  if (big) banner(big, ev.self ? `${v.name} 被自己的子弹击中` : `${k.name} → ${v.name}`, k.color, 1.8);
+  if (!G.duel && aliveN === 2) {
+    G.duel = true;
+    const [a, c] = G.tanks.filter(t => t.alive);
+    say(`只剩 ${a.name} 和 ${c.name}，进入决斗`, 'start', '决斗');
+  }
+  const notable = ev.bounces >= 2 || multi >= 2 || ev.killerDead || (aliveN <= 1 && ev.bounces >= 1) || (self && ev.bounces >= 2);
+  if (G.replayOn && notable && !G.pending && G.mode === 'live' && G.replaysThisRound < 2 && G.t - G.lastReplayT > 3) G.pending = { ev, at: G.t + 0.55 };
+  renderBoard();
+  sfx('boom');
+}
+function killLine(ev) {
+  const K = ev.killer.name, V = ev.victim.name, at = ev.at, n = ev.bounces;
+  const grids = (ev.travel / CELL).toFixed(1);
+  let s;
+  if (ev.self) s = n ? `${V} 在 ${at} 被自己反弹 ${n} 次的子弹击中，自毁出局` : `${V} 在 ${at} 撞上了自己的子弹`;
+  else if (ev.killerDead) s = `${K} 已经出局，它留下的子弹${n ? `反弹 ${n} 次后` : ''}还是击毁了 ${V}`;
+  else if (n === 0) s = pick([`${K} 在 ${at} 正面击毁 ${V}`, `${K} 一发直射，${V} 在 ${at} 出局`, `${V} 在 ${at} 被 ${K} 正面命中`]);
+  else if (n === 1) s = pick([`${K} 借墙反弹一次，在 ${at} 击毁 ${V}`, `${K} 打墙一跳，命中 ${at} 的 ${V}`]);
+  else s = `${K} 的子弹反弹 ${n} 次，在 ${at} 击毁 ${V}`;
+  if (!ev.self && ev.travel > CELL * 8) s += `，子弹飞了 ${grids} 格`;
+  if (ev.multi === 2) s += '，双杀';
+  else if (ev.multi >= 3) s += `，${ev.multi} 连杀`;
+  if (!G.firstBlood && !ev.self) s = '首杀！' + s;
+  return s;
+}
+function nearMiss(t, b) {
+  if (G.t - G.lastNearT < 2.5 || G.t - (t.lastNear || -99) < 6) return;
+  G.lastNearT = G.t; t.lastNear = G.t;
+  const k = G.tanks[b.owner];
+  say(k === t ? `${t.name} 在 ${ref(t.x, t.y)} 差点被自己的子弹打中` : `${t.name} 在 ${ref(t.x, t.y)} 擦着 ${k.name} 的子弹躲了过去`, 'near', '擦弹');
+}
+function endRound(w, why) {
+  G.phase = 'intermission'; G.interT = 2.6; G.pending = null;
+  G.history.push({ round: G.round, winner: w ? w.id : null, why, t: G.t, deathT: G.tanks.map(t => (t.alive ? null : t.deathT)) });
+  if (w) {
+    const s = G.slots[w.slot];
+    s.wins++;
+    for (const x of G.slots) if (x !== s) x.streak = 0;
+    s.streak++;
+    say(`${w.name} 拿下第 ${G.round} 局，用时 ${fmt(G.t)}${s.streak >= 3 ? `，${s.streak} 连胜` : ''}`, 'win', '胜局');
+    if (UI) logD(w, 'win', `赢下第 ${G.round} 局`);
+    banner(`${w.name} 胜`, `第 ${G.round} 局 · 用时 ${fmt(G.t)}${s.streak >= 2 ? ` · ${s.streak} 连胜` : ''}`, w.color, 2.4);
+  } else {
+    for (const x of G.slots) x.streak = 0;
+    const msg = why === 'timeout' ? `${ROUND_MAX} 秒未分胜负` : '同归于尽';
+    say(`第 ${G.round} 局${msg}，平局`, 'win', '平局');
+    banner('平局', msg, '#9fb8ab', 2.4);
+  }
+  renderBoard();
+}
+
+/* ===================== tournament: fixed seeds, round robin + free-for-all ===================== */
+// Every pair of AIs plays the same set of mazes twice, swapping spawn points, then everyone plays a
+// free-for-all. Each round depends only on its seed and the lineup (AI code is re-run every round), so
+// matches are cut into short jobs that can run side by side without changing any result.
+const mix = (seed, k) => (rng32((seed ^ Math.imul(k + 1, 0x9E3779B1)) >>> 0)() * 4294967296) >>> 0 || 1;
+const intOr = (v, d) => (v != null && v !== '' && Number.isFinite(+v) ? Math.max(0, Math.floor(+v)) : d);
+// seats follow a fixed order whatever order the AIs were picked or loaded in: contest entries (c:), then
+// imported ones (u:), each kind in its own listing order — so the page and the tools agree
+const idRank = id => (id.startsWith('c:') ? 1 : id.startsWith('u:') ? 2 : 0);
+function planTournament(ids, o = {}) {
+  ids = ids.map((id, k) => [idRank(id), k, id]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]);
+  const duel = intOr(o.duel, 10), ffa = intOr(o.ffa, 60), chunk = Math.max(1, intOr(o.chunk, 5)), seed = (intOr(o.seed, 1) >>> 0) || 1;
+  const duelSeed = mix(seed, 1), ffaSeed = mix(seed, 2), jobs = [];
+  const cut = (kind, seats, mseed, rounds) => { for (let r = 1; r <= rounds; r += chunk) jobs.push({ kind, seats, lineup: seats.map(i => ids[i]), seed: mseed, from: r, rounds: Math.min(chunk, rounds - r + 1) }); };
+  const withFfa = ffa > 0 && ids.length >= 3 && ids.length <= MAX_SLOTS;
+  if (withFfa) cut('ffa', ids.map((_, i) => i), ffaSeed, ffa);   // the slowest jobs first
+  if (duel > 0) for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) { cut('duel', [i, j], duelSeed, duel); cut('duel', [j, i], duelSeed, duel); }
+  jobs.forEach((j, k) => { j.i = k; });
+  return { ids: ids.slice(), duel, ffa: withFfa ? ffa : 0, chunk, seed, duelSeed, ffaSeed, jobs, rounds: jobs.reduce((n, j) => n + j.rounds, 0) };
+}
+const yieldNow = () => new Promise(r => {
+  if (typeof setImmediate === 'function') setImmediate(r);
+  else if (typeof MessageChannel !== 'undefined') { const ch = new MessageChannel(); ch.port1.onmessage = () => r(); ch.port2.postMessage(0); }
+  else setTimeout(r, 0);
+});
+// plays one job without a screen; onRound(record) after each round. Returns what each seat did.
+async function playMatch(job, onRound) {
+  G.replayOn = false;
+  G.lineup = job.lineup.slice();
+  newMatch(job.seed, job.from);
+  const last = job.from + job.rounds - 1;
+  let n = 0;
+  try {
+    for (;;) {
+      if (G.phase === 'intermission') {
+        if (onRound) onRound(G.history[G.history.length - 1]);
+        if (G.round >= last) break;
+        newRound();
+        continue;
+      }
+      if (needsAsync()) await stepAsync();
+      else { step(); if (++n % 300 === 0) await yieldNow(); }
+      if (G.mode === 'replay') G.mode = 'live';
+    }
+  } finally { killBoxes(); }
+  return { i: job.i, rounds: G.history.slice(), seats: G.slots.map(s => ({ kills: s.kills, deaths: s.deaths, self: s.suicides, forfeits: s.forfeits, errors: s.errors, calls: s.calls, ms: s.ms, maxMs: s.maxMs, best: s.best })) };
+}
+// share of the other tanks each tank outlived in a free-for-all round (a win is 1, dying first is 0)
+function placeScores(deathT) {
+  const n = deathT.length, d = deathT.map(x => (x == null ? Infinity : x));
+  return d.map((a, k) => { let before = 0, tie = 0; d.forEach((b, j) => { if (j !== k) { if (b < a) before++; else if (b === a) tie++; } }); return n > 1 ? (before + tie / 2) / (n - 1) : 1; });
+}
+// Leaderboard from finished jobs. Duel rate: rounds won ÷ rounds played (a draw scores nothing for either).
+// Score: the mean of the duel rate and the free-for-all placement (or just one of them if only one ran).
+function summarize(plan, results, names) {
+  const n = plan.ids.length;
+  const rows = plan.ids.map((id, i) => ({ id, i, name: (names && names[i]) || id, duel: { w: 0, d: 0, l: 0, n: 0 }, ffa: { place: 0, wins: 0, n: 0 }, kills: 0, deaths: 0, self: 0, forfeits: 0, errors: 0, calls: 0, ms: 0, maxMs: 0, best: -1 }));
+  const vs = Array.from({ length: n }, () => Array.from({ length: n }, () => ({ w: 0, d: 0, n: 0 })));
+  let done = 0;
+  for (const res of results) {
+    if (!res) continue;
+    const job = plan.jobs[res.i];
+    job.seats.forEach((e, k) => {
+      const s = res.seats[k], r = rows[e];
+      r.kills += s.kills; r.deaths += s.deaths; r.self += s.self; r.forfeits += s.forfeits; r.errors += s.errors;
+      r.calls += s.calls; r.ms += s.ms; r.maxMs = Math.max(r.maxMs, s.maxMs); r.best = Math.max(r.best, s.best);
+    });
+    for (const rd of res.rounds) {
+      done++;
+      if (job.kind === 'duel') {
+        const [a, b] = job.seats, wa = rd.winner === 0, wb = rd.winner === 1;
+        for (const [e, f, won, lost] of [[a, b, wa, wb], [b, a, wb, wa]]) {
+          const D = rows[e].duel, M = vs[e][f];
+          D.n++; M.n++;
+          if (won) { D.w++; M.w++; } else if (lost) D.l++; else { D.d++; M.d++; }
+        }
+      } else {
+        const ps = placeScores(rd.deathT);
+        job.seats.forEach((e, k) => { const F = rows[e].ffa; F.n++; F.place += ps[k]; if (rd.winner === k) F.wins++; });
+      }
+    }
+  }
+  for (const r of rows) {
+    r.duelRate = r.duel.n ? r.duel.w / r.duel.n : null;
+    if (r.duel.n) {   // 95% Wilson interval of the duel rate
+      const N = r.duel.n, p = r.duelRate, z = 1.96, k = 1 + z * z / N, c = (p + z * z / (2 * N)) / k, h = z * Math.sqrt(p * (1 - p) / N + z * z / (4 * N * N)) / k;
+      r.duelLo = Math.max(0, c - h); r.duelHi = Math.min(1, c + h);
+    }
+    r.ffaScore = r.ffa.n ? r.ffa.place / r.ffa.n : null;
+    const parts = [r.duelRate, r.ffaScore].filter(v => v != null);
+    r.score = parts.length ? parts.reduce((a, b) => a + b, 0) / parts.length : 0;
+    r.avgMs = r.calls ? r.ms / r.calls : 0;
+  }
+  const order = rows.slice().sort((a, b) => b.score - a.score || (b.duelRate ?? 0) - (a.duelRate ?? 0) || b.kills - a.kills);
+  return { version: 1, ids: plan.ids, names: rows.map(r => r.name), seed: plan.seed, duel: plan.duel, ffa: plan.ffa, chunk: plan.chunk, duelSeed: plan.duelSeed, ffaSeed: plan.ffaSeed, rounds: done, total: plan.rounds, rows: order, vs: vs.map(row => row.map(m => ({ w: m.w, d: m.d, n: m.n }))) };
+}
+
+/* ===================== effects ===================== */
+function spark(x, y, color, sp) { const a = Math.random() * Math.PI * 2, v = sp * (0.4 + Math.random()); G.particles.push({ x, y, vx: D.cos(a) * v, vy: D.sin(a) * v, life: 0.25, max: 0.25, size: 1.6, color, kind: 'spark' }); }
+function explosionParticles(list, x, y, color) {
+  list.push({ x, y, vx: 0, vy: 0, life: 0.45, max: 0.45, size: 46, color: '#ffd9a0', kind: 'ring' });
+  list.push({ x, y, vx: 0, vy: 0, life: 0.18, max: 0.18, size: 30, color: '#fff6dc', kind: 'flash' });
+  for (let i = 0; i < 28; i++) { const a = Math.random() * Math.PI * 2, v = 40 + Math.random() * 170; list.push({ x, y, vx: D.cos(a) * v, vy: D.sin(a) * v, life: 0.5 + Math.random() * 0.5, max: 1, size: 1.5 + Math.random() * 2.5, color: i % 3 ? color : '#ffb347', kind: 'debris' }); }
+  for (let i = 0; i < 10; i++) { const a = Math.random() * Math.PI * 2, v = 10 + Math.random() * 30; list.push({ x, y, vx: D.cos(a) * v, vy: D.sin(a) * v, life: 1 + Math.random(), max: 2, size: 6 + Math.random() * 8, color: 'rgba(30,30,26,.45)', kind: 'smoke' }); }
+}
+function explode(v) {
+  explosionParticles(G.particles, v.x, v.y, v.color);
+  addDecal({ kind: 'scorch', x: v.x, y: v.y, r: 22 + Math.random() * 8 });
+  addDecal({ kind: 'wreck', x: v.x, y: v.y, a: v.a, color: v.color });
+  if (!G.reduced) G.shake = Math.min(12, G.shake + 7);
+}
+function updateFx(dt) {
+  for (const p of G.particles) { p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; const f = p.kind === 'smoke' ? 0.97 : 0.92; p.vx *= f; p.vy *= f; }
+  G.particles = G.particles.filter(p => p.life > 0);
+  if (G.particles.length > 900) G.particles.splice(0, G.particles.length - 900);
+  G.shake *= 0.86; if (G.shake < 0.1) G.shake = 0;
+  for (const bn of G.banners) bn.age += dt;
+  G.banners = G.banners.filter(bn => bn.age < bn.dur);
+  if (G.frame % 20 === 0) for (const d of G.decals) if (d.kind === 'wreck' && Math.random() < 0.5) G.particles.push({ x: d.x + (Math.random() - 0.5) * 8, y: d.y + (Math.random() - 0.5) * 8, vx: (Math.random() - 0.5) * 6, vy: -8 - Math.random() * 8, life: 1.4, max: 1.4, size: 5 + Math.random() * 4, color: 'rgba(40,40,34,.35)', kind: 'smoke' });
+}
+function banner(text, sub, color, dur) { G.banners = [{ text, sub, color, dur, age: 0 }]; }
+
+/* ===================== replay ===================== */
+function startReplay(ev) {
+  const frames = G.ring.filter(f => f.t >= ev.t - 2.3 && f.t <= ev.t + 0.5);
+  if (frames.length < 20) return;
+  G.mode = 'replay';
+  G.rp = { frames, pos: 0, ev, speed: 0.3, boomed: false, particles: [], hold: 0.5, cam: { x: ev.victim.dx, y: ev.victim.dy, z: 1 } };
+  G.lastReplayT = G.t; G.replaysThisRound++;
+}
+function updateReplay(rdt) {
+  const rp = G.rp;
+  rp.pos += rdt * 60 * rp.speed;
+  const i = Math.min(rp.frames.length - 1, Math.floor(rp.pos));
+  const f = rp.frames[i];
+  if (!rp.boomed && f.t >= rp.ev.t) { rp.boomed = true; explosionParticles(rp.particles, rp.ev.victim.dx, rp.ev.victim.dy, rp.ev.victim.color); sfx('boom'); }
+  for (const p of rp.particles) { p.life -= rdt * rp.speed * 1.6; p.x += p.vx * rdt * rp.speed * 1.6; p.y += p.vy * rdt * rp.speed * 1.6; p.vx *= 0.97; p.vy *= 0.97; }
+  rp.particles = rp.particles.filter(p => p.life > 0);
+  const kb = f.bl.find(b => b[3] === rp.ev.bulletId);
+  const tx = kb ? (kb[0] * 0.6 + rp.ev.victim.dx * 0.4) : rp.ev.victim.dx, ty = kb ? (kb[1] * 0.6 + rp.ev.victim.dy * 0.4) : rp.ev.victim.dy;
+  const zt = G.reduced ? 1 : 1.75;
+  rp.cam.z += (zt - rp.cam.z) * Math.min(1, rdt * 3);
+  rp.cam.x += (tx - rp.cam.x) * Math.min(1, rdt * 4);
+  rp.cam.y += (ty - rp.cam.y) * Math.min(1, rdt * 4);
+  if (i >= rp.frames.length - 1) { rp.hold -= rdt; if (rp.hold <= 0) endReplay(); }
+}
+function endReplay() { G.mode = 'live'; G.rp = null; }
+
+/* ===================== commentary & board (DOM) ===================== */
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function say(text, kind, tag) {
+  const time = `R${G.round} · ${fmt(G.t)}`;
+  G.log.push({ time, text, kind, tag });
+  if (G.log.length > 200) G.log.shift();
+  if (!UI) return;
+  const li = document.createElement('li');
+  li.className = 'k-' + kind + ' fresh';
+  li.innerHTML = `<time>${esc(time)}</time><span class="tag">${esc(tag)}</span><p>${esc(text)}</p>`;
+  UI.feed.prepend(li);
+  while (UI.feed.children.length > 60) UI.feed.lastChild.remove();
+}
+function renderBoard() {
+  if (!UI) return;
+  const rows = G.slots.map((s, i) => ({ s, t: G.tanks[i] })).sort((a, b) => b.s.wins - a.s.wins || b.s.kills - a.s.kills || a.s.deaths - b.s.deaths);
+  UI.board.innerHTML = '<li class="head"><span></span><span></span><span>坦克</span><span class="n">胜局</span><span class="n">击杀</span><span class="n">阵亡</span><span class="n" title="击杀时子弹最多反弹几次">最多跳</span></li>' +
+    rows.map((r, i) => `<li class="${r.t && !r.t.alive ? 'dead' : ''}${G.slots.indexOf(r.s) === WATCH.slot ? ' sel' : ''}" data-slot="${G.slots.indexOf(r.s)}" tabindex="0" title="点一下看它的实时决策"><span class="rk">${i + 1}</span><span class="sw" style="background:${r.s.color}"></span><span class="nm">${esc(r.s.name)}<small>${esc(r.s.en)}</small></span><span class="n w">${r.s.wins}</span><span class="n">${r.s.kills}</span><span class="n">${r.s.deaths}</span><span class="n">${r.s.best < 0 ? '–' : r.s.best}</span></li>`).join('');
+}
+
+/* ===================== the decision view: one AI's live decisions ===================== */
+// The LIVE panel shows either the commentary or one tank's decisions: what it says it is doing, the
+// controls it set this frame, where its aim would go, and a log of what changed. Pick a tank in the
+// panel's menu, on the scoreboard, or by clicking it in the arena.
+const WATCH = { slot: -1, botId: null, dirty: false, last: 0 };
+const D_TAGS = { round: '开局', say: '意图', fire: '开火', block: '受阻', dodge: '躲弹', kill: '击杀', dead: '出局', err: '出错', win: '胜局' };
+const D_CLASS = { fire: 'k-trick', kill: 'k-kill', dead: 'k-self', err: 'k-err', block: 'k-err', win: 'k-win', dodge: 'k-dodge' };
+function logD(t, kind, text) {
+  const s = G.slots[t.slot];
+  if (!s) return;
+  const L = s.dlog || (s.dlog = []), last = L[L.length - 1];
+  if (kind === 'fire' && last && last.kind === 'fire' && last.base === text && last.round === G.round && G.t - last.t < 1.2) { last.n++; last.t = G.t; last.text = `${text} ×${last.n}`; }
+  else { L.push({ round: G.round, t: G.t, kind, text, base: text, n: 1 }); if (L.length > 160) L.splice(0, L.length - 160); }
+  if (WATCH.slot === t.slot) WATCH.dirty = true;
+}
+// where a shot just fired is headed (the engine's own bounces, targets led by their speed): a forecast
+function shotText(t, mx, my) {
+  const tanks = G.tanks.map(x => ({ id: x.id, x: x.x, y: x.y, vx: x.vx, vy: x.vy, alive: x.alive }));
+  const r = trace(G.world, mx, my, t.a, { maxBounces: 3, tanks, shooter: t.id, maxLen: BSPEED * BLIFE });
+  if (!r.hit) return '开火，预计反弹 3 次内打不中谁';
+  if (r.hit.id === t.id) return '开火，但这一枪预计会打回自己';
+  return `开火，预计${r.hit.bounces ? `反弹 ${r.hit.bounces} 次后` : '直射'}打中 ${G.tanks[r.hit.id].name}`;
+}
+// a new intent is logged once it has held for 0.25 s and differs from the last one in more than its numbers
+const intentKey = v => String(v || '').replace(/[0-9.]+/g, '#');
+function trackDecision(t) {
+  const say = t.think.say || '';
+  if (intentKey(say) !== intentKey(t.dSay)) {
+    if (say !== t.dCand) { t.dCand = say; t.dCandT = G.t; }
+    else if (G.t - t.dCandT >= 0.25) { t.dSay = say; if (say) logD(t, 'say', say); }
+  } else t.dCand = say;
+  const dodge = !!t.think.dodging;
+  if (dodge !== !!t.dDodge) {
+    t.dDodge = dodge;
+    if (dodge && G.t - (t.dDodgeT ?? -9) > 0.6) { t.dDodgeT = G.t; logD(t, 'dodge', '开始躲子弹'); }
+  }
+}
+function setWatch(slot) {
+  const s = G.slots[slot];
+  WATCH.slot = s ? slot : -1; WATCH.botId = s ? s.botId : null; WATCH.dirty = true; WATCH.last = 0;
+  if (!UI) return;
+  const on = WATCH.slot >= 0;
+  UI.livePick.value = String(WATCH.slot);
+  UI.feed.hidden = on; UI.watch.hidden = !on;
+  UI.liveTitle.textContent = on ? '实时决策' : '实时解说';
+  if (on) paintWatch(true);
+  renderBoard();
+}
+// a new match: the menu lists its tanks; the same AI in the same seat stays selected
+function renderWatchPick() {
+  if (WATCH.slot >= 0 && (!G.slots[WATCH.slot] || G.slots[WATCH.slot].botId !== WATCH.botId)) WATCH.slot = -1;
+  UI.livePick.innerHTML = '<option value="-1">全部解说</option>' + G.slots.map((s, i) => `<option value="${i}">${i + 1} · ${esc(s.name)}</option>`).join('');
+  setWatch(WATCH.slot);
+}
+const put = (el, v) => { if (el.textContent !== v) el.textContent = v; };
+function bar(el, v) {
+  v = clamp(+v || 0, -1, 1);
+  el.style.left = (50 + Math.min(0, v) * 50).toFixed(1) + '%';
+  el.style.width = (Math.abs(v) * 50).toFixed(1) + '%';
+}
+// where a shot would go, followed with the engine's own bounces: along the aim the AI announced, or
+// along the barrel ("if it fired now") when it announces none
+function aimText(t) {
+  const given = t.think.aim != null, a = given ? t.think.aim : t.a;
+  const deg = Math.round(((a * 180 / Math.PI) % 360 + 360) % 360), arrow = '→↘↓↙←↖↑↗'[Math.round(deg / 45) % 8];
+  const tanks = G.tanks.map(x => ({ id: x.id, x: x.x, y: x.y, vx: x.vx, vy: x.vy, alive: x.alive }));
+  const r = trace(G.world, t.x + D.cos(a) * MUZZLE, t.y + D.sin(a) * MUZZLE, a, { maxBounces: 3, tanks, shooter: t.id, maxLen: BSPEED * BLIFE });
+  const what = !r.hit ? '反弹 3 次内打不中谁' : r.hit.id === t.id ? '会打回自己！' : `${r.hit.bounces ? `反弹 ${r.hit.bounces} 次后` : '直射'}打中 ${G.tanks[r.hit.id].name}`;
+  if (!given) return `没有报角度 · 炮口 ${arrow} ${deg}°，现在开火：${what}`;
+  const off = Math.round(Math.abs(adiff(t.a, a)) * 180 / Math.PI);
+  return `${arrow} ${deg}° · ${off <= 2 ? '已对准' : `还差 ${off}°`} · ${what}`;
+}
+// how close the nearest bullet comes in the next second if the tank stays where it is (bounces included);
+// measured by the engine, so it means the same for every AI, whatever they report
+function threatText(t) {
+  let best = null;
+  for (const b of G.bullets) {
+    if (Math.abs(b.x - t.x) > 260 || Math.abs(b.y - t.y) > 260) continue;
+    const c = { x: b.x, y: b.y, vx: b.vx, vy: b.vy, bounces: 0 }, own = b.owner === t.id;
+    for (let k = 1; k <= 30; k++) {
+      moveBullet(G.world, c, FUT_DT);
+      if (own && b.age + k * FUT_DT < SELF_SAFE) continue;
+      const d = D.hypot(c.x - t.x, c.y - t.y) - TR - BR;
+      if (!best || d < best.d) best = { d, k, own };
+      if (d <= 0) break;
+    }
+  }
+  if (!best || best.d > 40) return '1 秒内没有子弹靠近';
+  const sec = best.k * FUT_DT, when = sec < 0.1 ? '马上' : `${sec.toFixed(1)} 秒后`, whose = best.own ? '自己的' : '';
+  return best.d <= 0 ? `不动的话，${when}会被${whose}子弹打中` : `${when}有${whose}子弹从 ${Math.round(best.d)} 外擦过`;
+}
+function paintWatch(force) {
+  const i = WATCH.slot, s = G.slots[i], t = G.tanks[i], E = UI.w;
+  if (!s || !t) return;
+  if (force) {
+    const spec = REGISTRY.get(s.botId) || {};
+    E.sw.style.background = s.color;
+    E.name.textContent = s.name;
+    E.badge.textContent = spec.human ? '玩家' : spec.label || '';
+    E.desc.textContent = spec.desc || '';
+    E.move.style.background = E.turn.style.background = s.color;
+  }
+  put(E.stat, `${t.alive ? '存活' : '已出局'} · 胜 ${s.wins} · 击杀 ${s.kills} · 阵亡 ${s.deaths}${s.suicides ? `（自毁 ${s.suicides}）` : ''}`);
+  if (!t.alive) {
+    put(E.say, t.deathT != null ? `已出局（第 ${G.round} 局 ${fmt(t.deathT)}）` : '已出局');
+    E.say.classList.add('muted');
+    bar(E.move, 0); bar(E.turn, 0);
+    for (const k of ['moveT', 'turnT', 'fire', 'aim', 'dodge', 'path', 'pos']) put(E[k], '—');
+  } else {
+    const th = t.think || {}, c = t.cmd || {};
+    put(E.say, th.say || (t.human ? '（玩家在开）' : '（这个 AI 没有说明自己在做什么）'));
+    E.say.classList.toggle('muted', !th.say);
+    bar(E.move, c.move); bar(E.turn, c.turn);
+    put(E.moveT, c.move > 0.02 ? `前进 ${c.move.toFixed(2)}` : c.move < -0.02 ? `倒车 ${(-c.move).toFixed(2)}` : '停住');
+    put(E.turnT, c.turn > 0.02 ? `右转 ${c.turn.toFixed(2)}` : c.turn < -0.02 ? `左转 ${(-c.turn).toFixed(2)}` : '不转');
+    const ready = t.cd - DT <= 0 && t.nb < BMAX;
+    put(E.fire, `${c.fire ? '按下' : '没按'} · ${ready ? '可以开火' : t.nb >= BMAX ? '要等子弹消失' : `冷却还剩 ${Math.max(0, t.cd).toFixed(2)} 秒`} · 场上 ${t.nb}/${BMAX} 发`);
+    put(E.aim, aimText(t));
+    put(E.dodge, (th.dodging ? 'AI 说正在躲 · ' : '') + threatText(t));
+    put(E.path, th.path && th.path.length ? `${th.path.length} 个路点，下一个在 ${ref(th.path[0].x, th.path[0].y)}` : '没有给出');
+    put(E.pos, `${ref(t.x, t.y)} · 速度 ${Math.round(D.hypot(t.vx, t.vy))}${t.blocked > 0.5 ? ' · 被挡住了' : ''}`);
+  }
+  put(E.ms, t.human ? '—' : s.calls ? `上一次 ${(t.lastMs || 0).toFixed(2)} 毫秒 · 平均 ${(s.ms / s.calls).toFixed(2)} · 最长 ${s.maxMs.toFixed(1)}` : '还没有调用');
+  if (WATCH.dirty || force) {
+    WATCH.dirty = false;
+    const L = s.dlog || [];
+    E.log.innerHTML = L.length ? L.slice(-60).reverse().map(e => `<li class="${D_CLASS[e.kind] || ''}"><time>R${e.round} · ${fmt(e.t)}</time><span class="tag">${D_TAGS[e.kind] || ''}</span><p>${esc(e.text)}</p></li>`).join('') : '<li><time></time><span class="tag"></span><p>还没有记录</p></li>';
+  }
+}
+
+/* ===================== sound ===================== */
+let AC = null, lastTick = 0;
+function sfx(kind) {
+  if (!G.sound || !AC || G.speed > 2) return;
+  const now = AC.currentTime;
+  try {
+    if (kind === 'shot') {
+      const o = AC.createOscillator(), g = AC.createGain();
+      o.type = 'square'; o.frequency.setValueAtTime(560, now); o.frequency.exponentialRampToValueAtTime(160, now + 0.08);
+      g.gain.setValueAtTime(0.04, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+      o.connect(g).connect(AC.destination); o.start(now); o.stop(now + 0.1);
+    } else if (kind === 'tick') {
+      if (now - lastTick < 0.06) return; lastTick = now;
+      const o = AC.createOscillator(), g = AC.createGain();
+      o.type = 'triangle'; o.frequency.setValueAtTime(1500, now);
+      g.gain.setValueAtTime(0.025, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
+      o.connect(g).connect(AC.destination); o.start(now); o.stop(now + 0.05);
+    } else if (kind === 'boom') {
+      const len = 0.6, buf = AC.createBuffer(1, AC.sampleRate * len, AC.sampleRate), d = buf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 2);
+      const src = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain();
+      src.buffer = buf; f.type = 'lowpass'; f.frequency.setValueAtTime(1000, now); f.frequency.exponentialRampToValueAtTime(110, now + len);
+      g.gain.setValueAtTime(0.32, now);
+      src.connect(f).connect(g).connect(AC.destination); src.start(now);
+    }
+  } catch (e) { /* audio is optional */ }
+}
+
+/* ===================== rendering ===================== */
+// The simulation runs at a fixed 60 steps per second; frames are drawn between the last two steps
+// (G.alpha), so motion stays smooth at any refresh rate and in slow motion. The felt (with scorch
+// marks, wrecks and tread marks painted into it) and the walls are cached in their own canvases.
+let cv, ctx, feltPattern, dpr = 1, cssW = 688, layers = null;
+function shade(hex, k) {
+  const n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+  const f = v => Math.round(k < 0 ? v * (1 + k) : v + (255 - v) * k);
+  return `rgb(${f(r)},${f(g)},${f(b)})`;
+}
+function rrect(c, x, y, w, h, r) { c.beginPath(); if (c.roundRect) c.roundRect(x, y, w, h, r); else c.rect(x, y, w, h); }
+function makeFelt() {
+  const off = document.createElement('canvas'); off.width = off.height = 128;
+  const c = off.getContext('2d');
+  c.fillStyle = '#1b4334'; c.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 1400; i++) { c.fillStyle = Math.random() < 0.5 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.07)'; c.fillRect(Math.random() * 128, Math.random() * 128, 1, 1); }
+  return ctx.createPattern(off, 'repeat');
+}
+function resize() {
+  dpr = Math.min(2, window.devicePixelRatio || 1);
+  cssW = cv.getBoundingClientRect().width || 688;
+  cv.width = Math.round(cssW * dpr); cv.height = Math.round(cssW * HH / WW * dpr);
+  buildLayers();
+}
+const scale = () => cv.width / WW;
+function layerCanvas(w, h) { const c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h)); return c; }
+function buildLayers() {
+  if (!cv || !G.world) return;
+  const s = scale();
+  layers = { s, floor: layerCanvas(W * s, H * s), walls: layerCanvas(W * s, H * s), margin: layerCanvas(cv.width, cv.height) };
+  const fc = layers.floor.getContext('2d'); fc.setTransform(s, 0, 0, s, 0, 0); paintFloor(fc);
+  for (const d of G.decals) paintDecal(fc, d);
+  for (const d of G.treads) paintDecal(fc, d);
+  const wc = layers.walls.getContext('2d'); wc.setTransform(s, 0, 0, s, 0, 0); paintWalls(wc);
+  const mc = layers.margin.getContext('2d'); mc.setTransform(s, 0, 0, s, 0, 0); paintMargins(mc);
+}
+function addDecal(d) {
+  (d.kind === 'tread' ? G.treads : G.decals).push(d);
+  if (layers) { const fc = layers.floor.getContext('2d'); fc.setTransform(layers.s, 0, 0, layers.s, 0, 0); paintDecal(fc, d); }
+}
+function paintFloor(c) {
+  c.fillStyle = feltPattern; c.fillRect(0, 0, W, H);
+  c.strokeStyle = 'rgba(255,255,255,0.035)'; c.lineWidth = 1; c.beginPath();
+  for (let i = 1; i < COLS; i++) { c.moveTo(i * CELL, 0); c.lineTo(i * CELL, H); }
+  for (let r = 1; r < ROWS; r++) { c.moveTo(0, r * CELL); c.lineTo(W, r * CELL); }
+  c.stroke();
+}
+function paintWalls(c) {
+  c.fillStyle = 'rgba(0,0,0,.35)';
+  for (const q of G.world.rects) c.fillRect(q.x0 + 2, q.y0 + 3, q.x1 - q.x0, q.y1 - q.y0);
+  c.fillStyle = '#b48d48';
+  for (const q of G.world.rects) c.fillRect(q.x0, q.y0, q.x1 - q.x0, q.y1 - q.y0);
+  c.fillStyle = '#e8c983';
+  for (const q of G.world.rects) c.fillRect(q.x0, q.y0, q.x1 - q.x0, Math.min(2, q.y1 - q.y0));
+}
+function paintMargins(c) {
+  c.fillStyle = '#0f2a20'; c.fillRect(0, 0, WW, HH);
+  c.fillStyle = '#6f8f80'; c.font = '600 10px "Chakra Petch", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  for (let i = 0; i < COLS; i++) { c.fillText(LETTERS[i], PAD + (i + 0.5) * CELL, PAD / 2); c.fillText(LETTERS[i], PAD + (i + 0.5) * CELL, HH - PAD / 2); }
+  for (let r = 0; r < ROWS; r++) { c.fillText(String(r + 1), PAD / 2, PAD + (r + 0.5) * CELL); c.fillText(String(r + 1), WW - PAD / 2, PAD + (r + 0.5) * CELL); }
+}
+function paintDecal(c, d) {
+  if (d.kind === 'scorch') {
+    const g = c.createRadialGradient(d.x, d.y, 2, d.x, d.y, d.r);
+    g.addColorStop(0, 'rgba(8,10,8,.55)'); g.addColorStop(1, 'rgba(8,10,8,0)');
+    c.fillStyle = g; c.beginPath(); c.arc(d.x, d.y, d.r, 0, Math.PI * 2); c.fill();
+  } else if (d.kind === 'wreck') paintWreck(c, d);
+  else if (d.kind === 'tread') {
+    c.save(); c.translate(d.x, d.y); c.rotate(d.a); c.fillStyle = 'rgba(6,16,12,.16)';
+    c.fillRect(-1.2, -9.2, 2.4, 4.4); c.fillRect(-1.2, 4.8, 2.4, 4.4);
+    c.restore();
+  }
+}
+function paintWreck(c, d) {
+  c.save(); c.translate(d.x, d.y); c.rotate(d.a + 0.25);
+  c.fillStyle = '#151a14'; rrect(c, -10.5, -9.5, 21, 19, 3); c.fill();
+  c.fillStyle = shade(d.color, -0.7); rrect(c, -8, -6, 16, 12, 2); c.fill();
+  c.fillStyle = 'rgba(255,140,60,.35)'; c.fillRect(-4, -3, 6, 5);
+  c.restore();
+}
+// The body fits the round hitbox (radius 13): tracks 21 × 5 with rounded ends, hull 17 × 12.4.
+// The barrel reaches the muzzle at 17, where bullets appear; it kicks back when the tank fires.
+function drawTank(x, y, a, color, o = {}) {
+  const rec = o.recoil || 0, k = o.alpha ?? 1, sc = o.scale || 1;
+  ctx.save(); ctx.translate(x, y); ctx.rotate(a); if (sc !== 1) ctx.scale(sc, sc); ctx.globalAlpha = k;
+  ctx.fillStyle = 'rgba(0,0,0,.3)'; rrect(ctx, -9, -7.5, 21, 18.5, 4); ctx.fill();
+  ctx.fillStyle = '#121812'; rrect(ctx, -10.5, -9.5, 21, 5, 2.4); ctx.fill(); rrect(ctx, -10.5, 4.5, 21, 5, 2.4); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.14)';
+  const off = (((o.odo || 0) % 4) + 4) % 4;   // cleats roll with the distance driven
+  for (let i = -9.5 + off; i < 9.5; i += 4) { ctx.fillRect(i, -9.5, 1.3, 5); ctx.fillRect(i, 4.5, 1.3, 5); }
+  ctx.fillStyle = color; rrect(ctx, -8.5, -6.2, 17, 12.4, 2.5); ctx.fill();
+  ctx.fillStyle = shade(color, 0.35); rrect(ctx, -8.5, -6.2, 17, 2.8, [2.5, 2.5, 0, 0]); ctx.fill();
+  ctx.fillStyle = shade(color, -0.4); ctx.fillRect(1.5 - rec * 3, -1.9, 15.5, 3.8);
+  ctx.fillStyle = shade(color, -0.55); ctx.fillRect(14.6 - rec * 3, -2.4, 2.4, 4.8);
+  ctx.beginPath(); ctx.arc(-0.5, 0, 5.3, 0, Math.PI * 2); ctx.fillStyle = shade(color, -0.2); ctx.fill();
+  ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.stroke();
+  ctx.restore();
+}
+function drawParticles(list, ahead) {
+  for (const p of list) {
+    const k = clamp(p.life / p.max, 0, 1), x = p.x + p.vx * ahead, y = p.y + p.vy * ahead;
+    if (p.kind === 'ring') { ctx.strokeStyle = p.color; ctx.globalAlpha = k; ctx.lineWidth = 3 * k + 0.5; ctx.beginPath(); ctx.arc(x, y, p.size * (1 - k) + 6, 0, Math.PI * 2); ctx.stroke(); }
+    else if (p.kind === 'flash') { ctx.globalAlpha = k; ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(x, y, p.size * (0.5 + 0.5 * k), 0, Math.PI * 2); ctx.fill(); }
+    else if (p.kind === 'smoke' || p.kind === 'dust') { ctx.globalAlpha = k; ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(x, y, p.size * (1.6 - k * 0.6), 0, Math.PI * 2); ctx.fill(); }
+    else { ctx.globalAlpha = Math.min(1, k * 1.4); ctx.fillStyle = p.color; ctx.fillRect(x - p.size / 2, y - p.size / 2, p.size, p.size); }
+  }
+  ctx.globalAlpha = 1;
+}
+// point at fraction a of a flat polyline [x0,y0,x1,y1,...]; `passed` collects the corners before it
+function alongSeg(seg, a, passed) {
+  let total = 0;
+  for (let i = 2; i < seg.length; i += 2) total += D.hypot(seg[i] - seg[i - 2], seg[i + 1] - seg[i - 1]);
+  let left = total * a;
+  for (let i = 2; i < seg.length; i += 2) {
+    const l = D.hypot(seg[i] - seg[i - 2], seg[i + 1] - seg[i - 1]);
+    if (left <= l || i === seg.length - 2) { const u = l ? Math.min(1, left / l) : 1; return { x: seg[i - 2] + (seg[i] - seg[i - 2]) * u, y: seg[i - 1] + (seg[i + 1] - seg[i - 1]) * u }; }
+    left -= l;
+    if (passed) passed.push(seg[i], seg[i + 1]);
+  }
+  return { x: seg[seg.length - 2], y: seg[seg.length - 1] };
+}
+function drawBullet(x, y, color, trail, big) {
+  if (trail && trail.length >= 4) {
+    ctx.lineCap = 'round';
+    for (let i = 2; i < trail.length; i += 2) {
+      const k = i / trail.length;
+      ctx.strokeStyle = color; ctx.globalAlpha = k * 0.5; ctx.lineWidth = 1.7 * k;
+      ctx.beginPath(); ctx.moveTo(trail[i - 2], trail[i - 1]); ctx.lineTo(trail[i], trail[i + 1]); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+  ctx.fillStyle = color; ctx.globalAlpha = 0.3; ctx.beginPath(); ctx.arc(x, y, big ? 6 : 3.4, 0, Math.PI * 2); ctx.fill();
+  ctx.globalAlpha = 1; ctx.fillStyle = '#fff8e6'; ctx.beginPath(); ctx.arc(x, y, big ? 3 : 2, 0, Math.PI * 2); ctx.fill();
+}
+// where each tank and bullet is drawn this frame (between the last two simulation steps)
+function liveView(a) {
+  for (const t of G.tanks) { t.rx = t.ox + (t.x - t.ox) * a; t.ry = t.oy + (t.y - t.oy) * a; t.ra = t.oa + adiff(t.oa, t.a) * a; }
+  for (const b of G.bullets) {
+    const seg = b.seg || [b.x, b.y, b.x, b.y], passed = [];
+    const p = alongSeg(seg, a, passed);
+    b.rx = p.x; b.ry = p.y;
+    const keep = b.trail.length - (seg.length - 2);   // trail up to the start of this step, then the corners passed, then the head
+    b.rtrail = b.trail.slice(0, Math.max(0, keep)).concat(passed, [p.x, p.y]);
+  }
+}
+function drawThoughts(only) {
+  const tanks = G.tanks.map(t => ({ id: t.id, x: t.rx, y: t.ry, vx: t.vx, vy: t.vy, alive: t.alive }));
+  for (const t of G.tanks) {
+    if (!t.alive || (only != null && t.slot !== only)) continue;
+    const th = t.think;
+    if (th.path && th.path.length) {
+      ctx.strokeStyle = t.color; ctx.globalAlpha = 0.55; ctx.lineWidth = 2; ctx.setLineDash([1.5, 6]); ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(t.rx, t.ry); for (const p of th.path) ctx.lineTo(p.x, p.y); ctx.stroke();
+      ctx.setLineDash([]); ctx.globalAlpha = 1;
+    }
+    if (th.aim != null) {
+      const mx = t.rx + D.cos(th.aim) * (TR + 4), my = t.ry + D.sin(th.aim) * (TR + 4);
+      const r = trace(G.world, mx, my, th.aim, { maxBounces: 3, tanks, shooter: t.id, maxLen: 900 });
+      ctx.strokeStyle = t.color; ctx.globalAlpha = 0.7; ctx.lineWidth = 1.2; ctx.setLineDash([6, 5]);
+      ctx.beginPath(); ctx.moveTo(r.points[0].x, r.points[0].y); for (const p of r.points) ctx.lineTo(p.x, p.y); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = t.color;
+      for (let i = 1; i < r.points.length - 1; i++) { ctx.beginPath(); ctx.arc(r.points[i].x, r.points[i].y, 2.4, 0, Math.PI * 2); ctx.fill(); }
+      if (r.hit && r.hit.id !== t.id) { const e = r.points[r.points.length - 1]; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(e.x - 5, e.y - 5); ctx.lineTo(e.x + 5, e.y + 5); ctx.moveTo(e.x + 5, e.y - 5); ctx.lineTo(e.x - 5, e.y + 5); ctx.stroke(); }
+      ctx.globalAlpha = 1;
+    }
+    if (th.dodging) { ctx.strokeStyle = '#ff5a6e'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.arc(t.rx, t.ry, 21, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]); }
+  }
+}
+const labelScale = () => clamp(0.75 / (cssW / WW), 1, 1.8);   // on a narrow screen the labels grow so they stay legible
+// a label over the arena: a dark pill, with the tank's colour on its left edge when given
+function tag(txt, x, y, size, weight, ink, color, k) {
+  ctx.font = `${weight} ${size * k}px "Noto Sans SC", sans-serif`;
+  const w = ctx.measureText(txt).width + 10 * k, h = 15 * k;
+  x = clamp(x, w / 2 + 2, W - w / 2 - 2);
+  ctx.fillStyle = 'rgba(10,22,17,.82)';
+  rrect(ctx, x - w / 2, y - h / 2, w, h, 4 * k); ctx.fill();
+  if (color) { ctx.fillStyle = color; ctx.fillRect(x - w / 2, y - h / 2, 2.5 * k, h); }
+  ctx.fillStyle = ink; ctx.fillText(txt, x + (color ? k : 0), y + 0.5 * k);
+}
+// every tank carries its name above it (below it at the top edge); what its AI says, when shown, goes on
+// the other side of the tank, or next to the name where that side has no room
+function drawLabels(showSay, watched) {
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const k = labelScale(), h = 15 * k, off = 18 + 7 * k;
+  for (const t of G.tanks) {
+    if (!t.alive) continue;
+    const up = t.ry - off >= h / 2, ny = up ? t.ry - off : t.ry + off;
+    tag(t.name, t.rx, ny, 9.5, 700, '#f1ead6', t.color, k);
+    const say = (showSay || t.slot === watched) && t.think.say;
+    if (!say) continue;
+    let sy = up ? t.ry + off : ny + h + 2 * k;
+    if (sy + h / 2 > H + PAD / 2) sy = ny - h - 2 * k;
+    tag(say, t.rx, sy, 8.5, 500, '#c9c2ad', null, k);
+  }
+}
+function drawBanner() {
+  const bn = G.banners[0];
+  if (!bn) return;
+  const inT = Math.min(1, bn.age / 0.18), outT = Math.min(1, (bn.dur - bn.age) / 0.35), a = Math.min(inT, outT);
+  const y = HH * 0.2;
+  ctx.globalAlpha = a * 0.88; ctx.fillStyle = '#0d1a15';
+  ctx.fillRect(0, y - 30, WW, 58);
+  ctx.globalAlpha = a; ctx.fillStyle = bn.color; ctx.fillRect(0, y - 30, WW, 2); ctx.fillRect(0, y + 26, WW, 2);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const sc = 1 + (1 - inT) * 0.25;
+  ctx.save(); ctx.translate(WW / 2, y - 6); ctx.scale(sc, sc);
+  ctx.font = '700 26px "Chakra Petch", "Noto Sans SC", sans-serif'; ctx.fillStyle = '#f1ead6'; ctx.fillText(bn.text, 0, 0);
+  ctx.restore();
+  ctx.font = '500 11px "Noto Sans SC", sans-serif'; ctx.fillStyle = bn.color; ctx.fillText(bn.sub, WW / 2, y + 15);
+  ctx.globalAlpha = 1;
+}
+function draw() {
+  const s = scale();
+  if (!layers || layers.s !== s) buildLayers();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(layers.margin, 0, 0);
+  ctx.setTransform(s, 0, 0, s, 0, 0);
+  ctx.save();
+  ctx.translate(PAD, PAD);
+  ctx.beginPath(); ctx.rect(-PAD / 2, -PAD / 2, W + PAD, H + PAD); ctx.clip();
+  const replay = G.mode === 'replay' && G.rp;
+  if (replay) {
+    const z = G.rp.cam.z, hw = W / (2 * z), hh = H / (2 * z);
+    const cx = clamp(G.rp.cam.x, hw, W - hw), cy = clamp(G.rp.cam.y, hh, H - hh);
+    ctx.translate(W / 2, H / 2); ctx.scale(z, z); ctx.translate(-cx, -cy);
+    G.rp.top = cy - hh + 12 / z;   // the highest point of the field not under the replay's top bar
+    paintFloor(ctx);               // drawn directly so the zoomed view stays sharp
+    drawReplayWorld();
+  } else {
+    if (G.shake > 0) ctx.translate((Math.random() - 0.5) * G.shake, (Math.random() - 0.5) * G.shake);
+    drawLiveWorld();
+  }
+  ctx.restore();
+  if (replay) drawReplayOverlay();
+  else {
+    drawBanner();
+    if (G.paused) { ctx.fillStyle = 'rgba(13,26,21,.55)'; ctx.fillRect(0, 0, WW, HH); ctx.fillStyle = '#f1ead6'; ctx.font = '700 22px "Chakra Petch", "Noto Sans SC", sans-serif'; ctx.textAlign = 'center'; ctx.fillText('已暂停', WW / 2, HH / 2); }
+  }
+}
+function drawLiveWorld() {
+  const a = G.phase === 'intermission' ? 1 : G.alpha;
+  liveView(a);
+  ctx.drawImage(layers.floor, 0, 0, W, H);
+  ctx.drawImage(layers.walls, 0, 0, W, H);
+  if (G.think) drawThoughts(); else if (WATCH.slot >= 0) drawThoughts(WATCH.slot);
+  for (const b of G.bullets) drawBullet(b.rx, b.ry, b.color, b.rtrail);
+  const fade = clamp(G.t / 0.35, 0, 1);   // tanks drop in at the start of a round
+  for (const t of G.tanks) if (t.alive) drawTank(t.rx, t.ry, t.ra, t.color, { recoil: t.recoil, odo: t.odo, alpha: 0.25 + 0.75 * fade, scale: 1.35 - 0.35 * fade });
+  drawParticles(G.particles, G.paused ? 0 : a * DT);
+  if (G.human && G.t < 3) {   // where am I: a ring around the player's tank for the first seconds
+    const me = G.tanks.find(t => t.human && t.alive);
+    if (me) {
+      const k = 1 - G.t / 3, r = 22 + 5 * D.sin(G.t * 9);
+      ctx.strokeStyle = me.color; ctx.globalAlpha = 0.5 + 0.5 * k; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(me.rx, me.ry, r, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1;
+    }
+  }
+  const wt = WATCH.slot >= 0 && G.tanks[WATCH.slot];
+  if (wt && wt.alive) {   // the tank the LIVE panel follows
+    ctx.strokeStyle = wt.color; ctx.lineWidth = 1.6; ctx.setLineDash([5, 4]); ctx.lineDashOffset = -G.t * 12;
+    ctx.beginPath(); ctx.arc(wt.rx, wt.ry, 25, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]); ctx.lineDashOffset = 0;
+  }
+  drawLabels(G.think, WATCH.slot);
+}
+function drawReplayWorld() {
+  const rp = G.rp, n = rp.frames.length, i = Math.min(n - 1, Math.floor(rp.pos)), f = rp.frames[i], g = rp.frames[Math.min(n - 1, i + 1)], a = i + 1 < n ? rp.pos - i : 0;
+  for (const t of G.tanks) if (!t.alive && t.deathT < g.t) paintWreck(ctx, { x: t.dx, y: t.dy, a: t.da, color: t.color });
+  paintWalls(ctx);
+  const p = rp.ev.path;
+  ctx.strokeStyle = rp.ev.killer.color; ctx.globalAlpha = 0.85; ctx.lineWidth = 1.6; ctx.setLineDash([5, 4]);
+  ctx.beginPath(); ctx.moveTo(p[0].x, p[0].y); for (const q of p) ctx.lineTo(q.x, q.y); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+  ctx.font = '700 8px "Chakra Petch", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (let j = 1; j < p.length - 1; j++) {
+    ctx.fillStyle = '#0d1a15'; ctx.beginPath(); ctx.arc(p[j].x, p[j].y, 6, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = rp.ev.killer.color; ctx.lineWidth = 1.2; ctx.stroke();
+    ctx.fillStyle = '#f1ead6'; ctx.fillText(String(j), p[j].x, p[j].y + 0.5);
+  }
+  const prev = new Map(f.bl.map(b => [b[3], b]));
+  for (const b of g.bl) {   // interpolate each bullet from frame i to i+1, along its bounce path if it bounced
+    const o = prev.get(b[3]);
+    let x = b[0], y = b[1];
+    if (b[4]) ({ x, y } = alongSeg(b[4], a));
+    else if (o) { x = o[0] + (b[0] - o[0]) * a; y = o[1] + (b[1] - o[1]) * a; }
+    drawBullet(x, y, G.tanks[b[2]].color, null, b[3] === rp.ev.bulletId);
+  }
+  const pos = [];
+  g.tk.forEach((k, j) => {
+    if (!k) return;
+    const o = f.tk[j] || k, x = o[0] + (k[0] - o[0]) * a, y = o[1] + (k[1] - o[1]) * a;
+    drawTank(x, y, o[2] + adiff(o[2], k[2]) * a, G.tanks[j].color);
+    pos.push([j, x, y]);
+  });
+  // names over the tanks, kept at their on-screen size while the camera zooms
+  const lk = labelScale() / rp.cam.z, loff = 18 + 7 * lk;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const [j, x, y] of pos) tag(G.tanks[j].name, x, y - loff - 7.5 * lk < (rp.top || 0) ? y + loff : y - loff, 9.5, 700, '#f1ead6', G.tanks[j].color, lk);
+  if (!rp.boomed) { const v = rp.ev.victim, k = g.tk[v.id]; if (k) { ctx.strokeStyle = '#ff5a6e'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(k[0], k[1], 20 + D.sin(rp.pos * 0.3) * 2, 0, Math.PI * 2); ctx.stroke(); } }
+  drawParticles(rp.particles, 0);
+}
+function drawReplayOverlay() {
+  const rp = G.rp, ev = rp.ev, bar = 34;
+  ctx.fillStyle = 'rgba(5,10,8,.88)'; ctx.fillRect(0, 0, WW, bar); ctx.fillRect(0, HH - bar, WW, bar);
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#ff5a6e'; ctx.beginPath(); ctx.arc(18, bar / 2, 4, 0, Math.PI * 2); ctx.fill();
+  ctx.textAlign = 'left'; ctx.font = '700 12px "Chakra Petch", "Noto Sans SC", sans-serif'; ctx.fillStyle = '#f1ead6';
+  ctx.fillText('慢镜头回放  ×0.3', 30, bar / 2);
+  ctx.textAlign = 'right'; ctx.font = '500 11px "Noto Sans SC", sans-serif'; ctx.fillStyle = '#9fb8ab';
+  ctx.fillText('点击画面跳过', WW - 14, bar / 2);
+  ctx.textAlign = 'center'; ctx.font = '500 12px "Noto Sans SC", sans-serif'; ctx.fillStyle = ev.killer.color;
+  const what = ev.self ? `${ev.victim.name} 被自己的子弹击中` : `${ev.killer.name} → ${ev.victim.name}`;
+  ctx.fillText(`${what} · 反弹 ${ev.bounces} 次 · 飞行 ${(ev.travel / CELL).toFixed(1)} 格`, WW / 2, HH - bar / 2);
+}
+
+/* ===================== HUD ===================== */
+const hudCache = {};
+function setText(id, v) { if (hudCache[id] !== v) { hudCache[id] = v; UI[id].textContent = v; } }
+function updateHud() {
+  setText('hRound', String(G.round));
+  setText('hTime', fmt(G.t));
+  setText('hAlive', `${G.tanks.filter(t => t.alive).length}/${G.tanks.length}`);
+  setText('hBullets', String(G.bullets.length));
+  setText('hSeed', `${G.matchSeed}·${G.round}`);
+}
+
+/* ===================== import & prompt ===================== */
+// The contest prompt, in English and without the game's name (closed book: rules and observations only,
+// no helper library). The page's copy button and tools/tournament.js --write-prompt hand out this exact text.
+const PROMPT = `You are a game AI engineer. Write the AI for one tank in a 2D maze tank battle game, delivered as one complete JavaScript file that runs as is.
+
+This is a tournament between large language models: each model gets exactly this brief, writes one AI, and all the AIs then fight each other in the same simulator. It is closed book: there are no helper functions, so you implement pathfinding, bullet prediction, aiming and dodging yourself. You cannot see the game's source code or run the game, so follow the rules below exactly.
+
+## Format
+- Duels: every pair of AIs plays the same 10 mazes, then the same 10 again with spawn points swapped: 20 rounds per pair.
+- Free-for-all: all entries in one arena (at most 9 tanks), 60 rounds.
+- Seeds are fixed: every AI faces exactly the same mazes and spawn points, and every round can be replayed exactly.
+- A draw is a win for nobody: no winner after 80 seconds, or the last tanks destroyed in the same frame.
+- Score = the mean of your duel win rate (rounds won / rounds played) and your free-for-all placement score. The placement score is the share of opponents you outlived, averaged over the rounds: winning a round counts 1, being out first counts 0, ties are split.
+- Being hit by your own bullet, going over the time limit and crashing all take your tank out of the round.
+
+## Arena
+- Lengths are in units (pixels), times in seconds.
+- The maze has 10 columns x 7 rows of 64 x 64 cells, so the field is 640 x 448. The origin is the top-left corner, x points right, y points down. The cell in column c, row r (c = 0..9, r = 0..6) has its centre at (64c + 32, 64r + 32).
+- Walls lie on the grid lines and are 6 thick (3 on each side of the line), with an outer wall all around. obs.walls lists every wall as an axis-aligned rectangle { x0, y0, x1, y1 }: touching wall segments on the same line are merged into one rectangle that reaches 3 past each end (so the outer walls reach 3 outside the field).
+- obs.open[r][c] is a bit mask of the sides of cell (c, r) that have no wall: 1 right (to c+1), 2 down (r+1), 4 left (c-1), 8 up (r-1).
+- Every round has a new maze: a random spanning tree, after which about 30% of the remaining inner walls are removed at random, so the maze has loops.
+
+## Tanks
+- A tank is a circle of radius 13. Forward speed 92 per second, reverse 62 per second, turning 3.4 radians per second.
+- Angles are in radians: 0 points along +x (right), positive angles turn clockwise on screen (y points down), pi/2 points straight down.
+- Tanks are numbered 0, 1, 2, ... in seat order; obs.me.id is yours.
+- Tanks start at cell centres, facing a side of their cell that has no wall. Spawn cells are far apart along the maze and, as far as possible, out of each other's line of sight.
+
+## Bullets
+- Radius 3, speed 185 per second, lifetime 5.5 seconds. They bounce off walls perfectly and keep their speed.
+- Each tank can have at most 5 of its own bullets on the field.
+- Cooldown: 0.32 s after each shot. It drops by 1/60 every frame and is checked once per frame, so holding fire shoots once every 20 frames (1/3 s). Every round starts with a cooldown of 0.6 s: the first shot is possible on frame 36.
+- The muzzle is 17 ahead of the tank's centre along its heading; bullets start there.
+- Bullets hit any tank, including the one that fired them (from 0.12 s after leaving the muzzle). A tank that is hit is out of the round.
+
+## One frame (1/60 s), in order
+1. Every live tank's act receives an obs of the state at the start of the frame (the same for everyone except obs.me) and returns its command.
+2. Tanks move one by one, in id order:
+   - Turn first: angle += turn * 3.4 / 60, then wrap the angle into [-pi, pi].
+   - Then move along the new heading by move * 92 / 60 (when move < 0 the tank reverses: move * 62 / 60).
+   - Push out of walls: twice over, for each wall rectangle in obs.walls order, find the point of the rectangle closest to the tank's centre; if it is closer than 13, move the centre straight away from that point until the distance is exactly 13 (if the centre is inside the rectangle, push it out through the nearest side). Then clamp x to [13, 627] and y to [13, 435]. A tank driving into a wall slides along it; it does not bounce.
+   - vx, vy become (new position - old position) * 60: they include the push out of walls, not step 3.
+   - The cooldown drops by 1/60.
+3. Tanks push each other apart: for each pair of live tanks (in id order) whose centres are closer than 26, each moves back by half the overlap along the line between the centres, then each is pushed out of walls again as in step 2.
+4. Firing: a tank fires if fire is true, its cooldown is <= 0 and it has fewer than 5 bullets on the field (counted at the start of the frame). The shot leaves from the position and heading after steps 2 and 3. If a radius-3 bullet travelling straight from the tank's centre to the muzzle would touch a wall, there is no shot and no cooldown is used. A shot resets the cooldown to 0.32.
+5. Every bullet (including the ones fired this frame) ages by 1/60 and travels 185 / 60 (about 3.083):
+   - Collision is exact: the bullet's centre moves in a straight line and bounces where it meets the region "wall rectangle grown by 3, with its corners rounded to radius 3".
+   - On a flat face: the velocity component perpendicular to the face is negated.
+   - On a rounded corner (grazing a corner of the rectangle): reflect about n = (bullet centre at contact - corner point) / 3, that is v' = v - 2(v.n)n.
+   - A bullet can bounce several times in one frame; after each bounce it travels the rest of the frame's distance, always at speed 185.
+6. Hits: bullets are checked in the order they were fired. Along the path each bullet travelled this frame (bounce points included), find the first point within 16 (13 + 3) of the centre of a live tank, using the tanks' positions after this frame's movement. A bullet younger than 0.12 s cannot hit the tank that fired it (that is, during its first 7 frames). The tank that is hit is out of the round and the bullet disappears.
+7. Bullets older than 5.5 s disappear.
+8. Once at most one tank is left, the round ends 1.2 s later; during those 1.2 s bullets no longer hurt anyone, and the last tank standing wins. If two or more tanks are still alive after 80 s, the round is a draw.
+
+## Interface
+Return one piece of JavaScript that calls registerAI exactly once:
+
+registerAI({
+  name: 'MyTank',   // a short name, at most 14 characters
+  act(obs, mem) {
+    return { move, turn, fire };
+  }
+});
+
+The file runs as the body of a function, not as a module: no import or export. mem is an empty object for your tank, kept across the frames of a round; use it as memory.
+
+act returns:
+- move: -1 to 1. Positive drives forward, negative reverses; fractions are allowed.
+- turn: -1 to 1. Positive turns clockwise. 1 turns the full 3.4 / 60 radians this frame; use fractions to aim exactly.
+- fire: true to fire (the conditions are in step 4; holding it true fires every 20 frames).
+- Values outside [-1, 1] are clamped; a missing or non-numeric value counts as 0.
+- Optional fields, drawn on screen only when the viewer turns on "show thoughts"; they never affect play:
+  - say: a short phrase shown above your tank (at most 14 characters), such as 'chase tank 2'.
+  - path: your planned route [{ x, y }, ...] (up to 30 points).
+  - aim: the angle you are aiming at; the screen draws that shot's bouncing path.
+  - dodging: true draws a red ring around your tank to show that it is dodging.
+
+## obs (read-only; every number is exact, nothing is rounded)
+- act is only called while your tank is alive.
+- obs.me: your own tank, with the same fields as the entries of obs.tanks.
+- obs.tanks: every tank, including destroyed ones and yourself: { id, name, x, y, angle, vx, vy, alive, me, bullets, cooldown, canFire, blocked }
+  - vx, vy: velocity over the last frame (see step 2). Lower than commanded when a wall held the tank back; pushes between tanks are not included.
+  - bullets: how many of its bullets are on the field. cooldown: seconds of cooldown left (never negative).
+  - canFire: fire set to true this frame will fire, unless the muzzle is against a wall. It is true when cooldown - 1/60 <= 0 and bullets < 5.
+  - blocked: 0 to 1, how much of the commanded movement walls or other tanks swallowed lately; close to 1 means stuck. Each frame whose commanded distance d = |move| * (92 forward, 62 reverse) / 60 is above 0.3: blocked = 0.7 * blocked + 0.3 * clamp(1 - actual distance / d, 0, 1), with the actual distance measured after steps 2 and 3. Any other frame: blocked = 0.7 * blocked.
+  - A destroyed tank stays where it was destroyed, with alive false.
+- obs.bullets: every bullet on the field { id, x, y, vx, vy, owner, age, bounces }. owner is the id of the tank that fired it (bullets stay on the field after their owner is out); bounces is how many times it has bounced so far.
+- obs.walls: the wall rectangles; obs.open: the cell bit masks (see Arena).
+- obs.t: seconds since the round started; obs.frame: frames since the round started (1 on the first call); obs.round: the round number.
+- obs.rules: the constants above { cell, cols, rows, width, height, wallThickness, tankRadius, bulletRadius, hitRadius, muzzle, speed, reverseSpeed, turnRate, bulletSpeed, bulletLife, maxBullets, fireCooldown, startCooldown, selfSafe, endDelay, roundTime, dt }.
+
+## Runtime and limits
+- Each tank runs its own copy of your code in a thread of its own; when your AI has two tanks in one round, the two copies share nothing.
+- Your file is executed again at the start of every round, so top-level variables are reset too: each round depends only on its seed.
+- Plain JavaScript (ES2020), no libraries. There is no window, document, fetch, setTimeout, require or process; console output is discarded. act must be synchronous.
+- Time limits: when one call of act takes more than 50 ms (1000 ms for the first call of each round, which you can use to precompute), your tank is out of that round. Running your file once is limited to 5 s. Aim for 2 ms per call on average: the results publish average times, and slow AIs also slow down watching.
+- When act throws an exception, that frame counts as { move: 0, turn: 0, fire: false } and the game goes on.
+- Math.random is seeded (differently for every round and every tank), so matches replay exactly. Do not let decisions depend on Date.now() or performance.now(), or replays will differ.
+- Math.sin, cos, tan, atan, atan2, asin, acos, exp, log, pow, hypot and the other transcendental Math functions are replaced by implementations that give bit-identical results in every browser and in Node, as accurate as the built-in ones. Use Math.pow for non-integer powers; use ** only for integer powers.
+
+## Advice (most important first)
+1. Dodging: predict every bullet on the field about 1 s ahead with the engine's rules (bounces included), your own bullets too. When one will come within 16 of your centre, turn or move out of its way in time. Looking only along straight lines, without bounces, is not enough.
+2. Bank shots: try a full circle of firing angles, follow each shot through 0 to 3 bounces, and pick an angle whose path hits an enemy and never comes back to hit you; turn to it, then fire. A direct line of sight is only one case. Enemies move: lead them using vx, vy.
+3. Pathfinding: run BFS or A* on the 10 x 7 cell graph given by obs.open to close in. When the turn needed is large, turn in place before driving, and keep away from wall corners.
+4. Safe firing: before firing, simulate the shot's whole life (5.5 s, possibly a dozen bounces or more); if it would pass close to you, don't fire. Do not fire at a wall right in front of you.
+5. Fire discipline: a bullet bounces around for 5.5 s; the more you fire, the more bullets on the field can kill you.
+6. Getting stuck: when obs.me.blocked is close to 1, reverse and change direction.
+
+## Known pitfalls (from test games)
+- Self-kills are common, and many happen within 0.6 s of firing: the bullet hits a nearby wall and comes straight back.
+- 0.12 s after leaving the muzzle a bullet can already hit you: standing still while firing several shots is dangerous.
+- When the muzzle is against a wall there is no shot (and no cooldown is used).
+- Tanks that bump into each other are pushed apart, which can push a muzzle against a wall.
+- An enemy's vx, vy are its velocity over the last frame: right after it turns or gets blocked they are off.
+
+## What to deliver
+- Output only the complete JavaScript file, with brief comments, starting with a comment that explains the overall strategy. No pseudo-code, nothing left out.
+- Make the code robust: no array in obs being empty may cause an error.`;
+
+// A small closed-book AI: the format by example, and an opponent for quick tests (tools use 'u:新手')
+const TEMPLATE = `// 示例 AI「新手」：闭卷写法的一个小例子，没有用任何工具函数。
+// 策略：用 obs.open 做 BFS，沿格子开向最近的敌人；看得见就带提前量瞄准，
+// 开火前推演这一发，弹回来会擦到自己就不开；照计划开下去会被子弹擦到就换一个更安全的操作。
+// 子弹推演把墙角当成直角处理，是近似的；想更准就照题目里的圆角规则实现。
+registerAI({
+  name: '新手',
+  act(obs, mem) {
+    const me = obs.me, R = obs.rules, C = R.cell, STEP = R.turnRate / 60;
+    if (!me.alive) return {};
+    const foes = obs.tanks.filter(t => t.alive && !t.me);
+    if (!foes.length) return { say: '赢了' };
+    const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+    const clamp1 = v => Math.max(-1, Math.min(1, v));
+    const cellOf = (x, y) => [Math.max(0, Math.min(R.cols - 1, Math.floor(x / C))), Math.max(0, Math.min(R.rows - 1, Math.floor(y / C)))];
+
+    // 半径 3 的子弹从 (x, y) 沿方向 (dx, dy) 走 len，第一次碰墙的距离和墙面法线；不碰墙返回 null
+    function hitWall(x, y, dx, dy, len) {
+      let best = len, nx = 0, ny = 0;
+      for (const w of obs.walls) {
+        const x0 = w.x0 - 3, x1 = w.x1 + 3, y0 = w.y0 - 3, y1 = w.y1 + 3;
+        let t0 = -Infinity, t1 = Infinity, ax = 0, ay = 0;
+        if (dx) { let a = (x0 - x) / dx, b = (x1 - x) / dx; if (a > b) [a, b] = [b, a]; t0 = a; t1 = b; ax = dx > 0 ? -1 : 1; }
+        else if (x <= x0 || x >= x1) continue;
+        if (dy) { let a = (y0 - y) / dy, b = (y1 - y) / dy; if (a > b) [a, b] = [b, a]; if (a > t0) { t0 = a; ax = 0; ay = dy > 0 ? -1 : 1; } t1 = Math.min(t1, b); }
+        else if (y <= y0 || y >= y1) continue;
+        if (t0 < 0 || t0 > t1 || t0 >= best) continue;
+        best = t0; nx = ax; ny = ay;
+      }
+      return best < len ? { d: best, nx, ny } : null;
+    }
+    // 推演一颗子弹接下来 frames 帧的位置（含反弹），返回 [x0, y0, x1, y1, …]
+    function future(b, frames) {
+      let x = b.x, y = b.y, vx = b.vx, vy = b.vy;
+      const sp = Math.hypot(vx, vy) || 1, pts = [];
+      for (let k = 0; k < frames; k++) {
+        let rem = sp / 60;
+        for (let g = 0; g < 4 && rem > 1e-6; g++) {
+          const dx = vx / sp, dy = vy / sp, h = hitWall(x, y, dx, dy, rem);
+          if (!h) { x += dx * rem; y += dy * rem; break; }
+          x += dx * h.d; y += dy * h.d; rem -= h.d;
+          if (h.nx) vx = -vx; else vy = -vy;
+        }
+        pts.push(x, y);
+      }
+      return pts;
+    }
+
+    // 1. 目标：从我所在的格子 BFS，挑沿迷宫最近的敌人
+    const [mc, mr] = cellOf(me.x, me.y), N = R.cols * R.rows;
+    const dist = new Array(N).fill(-1), prev = new Array(N).fill(-1), queue = [mr * R.cols + mc];
+    dist[queue[0]] = 0;
+    for (let i = 0; i < queue.length; i++) {
+      const k = queue[i], c = k % R.cols, r = (k - c) / R.cols;
+      for (let d = 0; d < 4; d++) {
+        if (!(obs.open[r][c] & (1 << d))) continue;
+        const n = (r + [0, 1, 0, -1][d]) * R.cols + c + [1, 0, -1, 0][d];
+        if (dist[n] < 0) { dist[n] = dist[k] + 1; prev[n] = k; queue.push(n); }
+      }
+    }
+    let foe = foes[0], best = Infinity;
+    for (const t of foes) { const [c, r] = cellOf(t.x, t.y), d = dist[r * R.cols + c]; if (d >= 0 && d < best) { best = d; foe = t; } }
+
+    // 2. 看得见就瞄准（带提前量），否则沿 BFS 路线开过去
+    let cmd, say, aim = null, path = null;
+    let px = foe.x, py = foe.y;
+    for (let i = 0; i < 3; i++) { const tm = Math.max(0, Math.hypot(px - me.x, py - me.y) - R.muzzle) / R.bulletSpeed; px = foe.x + foe.vx * tm; py = foe.y + foe.vy * tm; }
+    const lead = Math.atan2(py - me.y, px - me.x), far = Math.hypot(px - me.x, py - me.y);
+    if (!hitWall(me.x, me.y, Math.cos(lead), Math.sin(lead), far)) {
+      aim = lead;
+      const diff = wrap(aim - me.angle);
+      cmd = { move: 0, turn: clamp1(diff / STEP) };
+      say = '瞄准 ' + foe.name;
+      // 这一帧能转到位就开火：先转向再开火，所以用转完之后的角度推演
+      if (me.canFire && Math.abs(diff) <= STEP && shotIsSafe(aim)) cmd.fire = true;
+    } else {
+      const [fc, fr] = cellOf(foe.x, foe.y);
+      let k = fr * R.cols + fc;
+      const cells = [];
+      while (k >= 0 && prev[k] >= 0) { cells.push(k); if (prev[k] === mr * R.cols + mc) break; k = prev[k]; }
+      const next = cells.length ? cells[cells.length - 1] : fr * R.cols + fc;
+      const tx = (next % R.cols + 0.5) * C, ty = (Math.floor(next / R.cols) + 0.5) * C;
+      const diff = wrap(Math.atan2(ty - me.y, tx - me.x) - me.angle), ad = Math.abs(diff);
+      cmd = { move: ad < 0.4 ? 1 : ad < 1.2 ? 0.4 : 0, turn: clamp1(diff / STEP) };
+      path = cells.slice().reverse().map(n => ({ x: (n % R.cols + 0.5) * C, y: (Math.floor(n / R.cols) + 0.5) * C }));
+      say = '追击 ' + foe.name;
+    }
+    // 卡住了就倒车转一下
+    if (me.blocked > 0.6 && !mem.back) mem.back = 20;
+    if (mem.back > 0) { mem.back--; cmd = { move: -0.8, turn: 1 }; say = '倒车'; }
+
+    // 3. 躲子弹：照计划开 0.6 秒，离子弹中心不到 22 就换成 9 个操作里最安全的
+    const threats = [];
+    for (const b of obs.bullets) {
+      if (Math.abs(b.x - me.x) > 240 || Math.abs(b.y - me.y) > 240) continue;
+      if (b.owner === me.id && b.age < 0.15) continue;
+      threats.push(future(b, 36));
+    }
+    const clearance = (move, turn) => {
+      let x = me.x, y = me.y, a = me.angle, min = Infinity;
+      const v = move >= 0 ? move * R.speed : move * R.reverseSpeed;
+      for (let k = 0; k < 36; k++) {
+        a += turn * STEP; x += Math.cos(a) * v / 60; y += Math.sin(a) * v / 60;
+        for (const f of threats) min = Math.min(min, Math.hypot(f[2 * k] - x, f[2 * k + 1] - y));
+      }
+      return min;
+    };
+    if (threats.length && clearance(cmd.move, cmd.turn) < 22) {
+      let pick = null;
+      for (const m of [1, -1, 0]) for (const t of [-1, 0, 1]) { const c = clearance(m, t); if (!pick || c > pick.c) pick = { m, t, c }; }
+      return { move: pick.m, turn: pick.t, fire: false, say: '躲！', dodging: true };
+    }
+    return { ...cmd, say, aim, path };
+
+    // 沿角度 a 开一枪：先打中敌人就安全；第一次反弹以后从我身边 34 以内经过就不安全
+    function shotIsSafe(a) {
+      const dx = Math.cos(a), dy = Math.sin(a);
+      if (hitWall(me.x, me.y, dx, dy, R.muzzle)) return false;
+      const f = future({ x: me.x + dx * R.muzzle, y: me.y + dy * R.muzzle, vx: dx * R.bulletSpeed, vy: dy * R.bulletSpeed }, 150);
+      for (let k = 0; k < f.length; k += 2) {
+        for (const t of foes) if (Math.hypot(f[k] - t.x, f[k + 1] - t.y) < 16) return true;
+        if (k >= 14 && Math.hypot(f[k] - me.x, f[k + 1] - me.y) < 34) return false;
+      }
+      return true;
+    }
+  }
+});`;
+
+/* ===================== loading AI code ===================== */
+// AI code calls registerAI({ name, act(obs, mem) }) (no lib: closed book) and runs in the sandbox above.
+// Where the code came from decides the id prefix and badge: u: imported here, c: a contest entry from
+// contestants/.
+const STORE_KEY = 'ricochet-arena-ai-v1';
+const KINDS = {
+  import: { prefix: 'u:', en: 'CUSTOM', label: '导入' },
+  contest: { prefix: 'c:', en: 'MODEL', label: '参赛' },
+};
+function registerCode(code, list, o = {}) {
+  const K = KINDS[o.kind || 'import'], ids = [];
+  list.forEach((p, index) => {
+    let name = String((list.length === 1 && o.name) || p.name || o.name || '自定义').trim().slice(0, 14) || '自定义';
+    if (list.length > 1 && o.name) name = (o.name + ' ' + (index + 1)).slice(0, 14);
+    const id = K.prefix + name;
+    const desc = o.desc || '导入的 AI';
+    REGISTRY.set(id, { id, name, en: K.en, kind: o.kind || 'import', label: K.label, desc, code, index, model: o.model || '' });
+    ids.push(id);
+  });
+  return ids;
+}
+// synchronous: reads the names by running the code once in-process (the tools under Node use this)
+function loadCode(code, o) {
+  return registerCode(code, makeRunner(RUNNER_K).load(code, 0), o);
+}
+// the page: reads the names in a throwaway worker, so even a bad file cannot hang the page
+async function importCode(code, o = {}) {
+  const p = await probeCode(code);
+  if (!p.ok) throw new Error(p.err);
+  const ids = registerCode(code, p.names, o);
+  if (o.persist) {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORE_KEY) || '[]').filter(x => !ids.includes(x.id));
+      for (const id of ids) saved.push({ id, code });
+      localStorage.setItem(STORE_KEY, JSON.stringify(saved.slice(-12)));
+    } catch (e) { /* storage is optional */ }
+  }
+  return ids;
+}
+// files listed in a folder's manifest.json (contestants/)
+async function loadFolder(dir, kind, describe) {
+  const ids = [], failed = [];
+  let man;
+  try {
+    const res = await fetch(dir + 'manifest.json', { cache: 'no-store' });
+    if (!res.ok) return { ids, failed };
+    man = await res.json();
+  } catch (e) { return { ids, failed }; }
+  const list = man.ais || man.entries || [];
+  const probed = await Promise.all(list.map(async a => {   // read and probe side by side, register in manifest order
+    try {
+      const r = await fetch(dir + a.file, { cache: 'no-store' });
+      if (!r.ok) throw new Error('读不到 ' + a.file);
+      const code = await r.text(), p = await probeCode(code);
+      if (!p.ok) throw new Error(p.err);
+      return { a, code, names: p.names };
+    } catch (e) { failed.push(`${a.name || a.file}：${errText(e)}`); return null; }
+  }));
+  for (const p of probed) if (p) ids.push(...registerCode(p.code, p.names, { kind, name: p.a.name, model: p.a.model, desc: describe(p.a) }));
+  return { ids, failed, man };
+}
+async function restoreSaved() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORE_KEY) || '[]'), seen = new Set();
+    for (const s of saved) { if (seen.has(s.code)) continue; seen.add(s.code); try { await importCode(s.code); } catch (e) { /* skip broken */ } }
+  } catch (e) { /* storage is optional */ }
+}
+
+/* ===================== tournament in the page ===================== */
+// Jobs run in workers that each hold a fresh copy of the whole game without a screen (arenaMain), and
+// those spawn one worker per tank in turn; the page only collects the results.
+function refereeMain() {
+  const A = globalThis.__ARENA__;
+  self.onmessage = async e => {
+    const m = e.data;
+    if (!m || m.k !== 'job') return;
+    try {
+      for (const ent of m.entries) A.REGISTRY.set(ent.id, ent);
+      const res = await A.playMatch(m.job, rec => self.postMessage({ k: 'round', i: m.job.i, rec }));
+      self.postMessage({ k: 'done', i: m.job.i, res });
+    } catch (err) { self.postMessage({ k: 'fail', i: m.job.i, err: String((err && err.message) || err) }); }
+  };
+}
+let engineUrl = null;
+const engineURL = () => engineUrl || (engineUrl = URL.createObjectURL(new Blob([`(${arenaMain.toString()})();\n(${refereeMain.toString()})();`], { type: 'text/javascript' })));
+const TOUR = { checked: null, touched: false, run: null, last: null };
+const LAST_KEY = 'ricochet-arena-tournament-v1';
+// diverging red ← 50% → blue, stepped in OKLab from the neutral gray; white labels read on every step
+const VS_RAMP = ['#e66767', '#c15f5d', '#9e5653', '#7b4d49', '#5a433f', '#383835', '#3b4856', '#3d5878', '#3e689b', '#3c77bf', '#3987e5'];
+const pct = v => (v == null ? '—' : Math.round(v * 100) + '%');
+const badgeOf = s => (s.human ? '玩家' : s.label || '导入');
+function tourNote(text, cls) { UI.tourMsg.textContent = text; UI.tourMsg.className = 'note ' + (cls || ''); }
+function renderPicker() {
+  const all = [...REGISTRY.values()].filter(s => !s.human);
+  if (!TOUR.checked) {
+    const contest = all.filter(s => s.kind === 'contest');
+    TOUR.checked = new Set((contest.length >= 2 ? contest : all).map(s => s.id));
+  }
+  UI.tourPick.innerHTML = all.map(s => `<label class="chip"><input type="checkbox" value="${esc(s.id)}"${TOUR.checked.has(s.id) ? ' checked' : ''}>${esc(s.name)}<small>${esc(badgeOf(s))}</small></label>`).join('');
+}
+const jobLabel = (run, job) => (job.kind === 'ffa' ? `混战第 ${job.from}–${job.from + job.rounds - 1} 局` : `${run.names[job.seats[0]]} 对 ${run.names[job.seats[1]]}（第 ${job.from}–${job.from + job.rounds - 1} 局）`);
+function tourProgress() {
+  const run = TOUR.run;
+  if (!run) return;
+  const f = run.done / run.plan.rounds, el = (now() - run.t0) / 1000, eta = run.done ? el / run.done * (run.plan.rounds - run.done) : null;
+  UI.tourBar.firstElementChild.style.width = (f * 100).toFixed(1) + '%';
+  UI.tourBar.setAttribute('aria-valuenow', String(Math.round(f * 100)));
+  UI.tourProgText.textContent = `${run.done} / ${run.plan.rounds} 局 · 用时 ${fmt(el)}${eta != null && run.done < run.plan.rounds ? ` · 预计还要 ${fmt(eta)}` : ''}`;
+}
+function startTournament(ids, o) {
+  if (TOUR.run) return;
+  const plan = planTournament(ids, o), names = plan.ids.map(id => REGISTRY.get(id).name);
+  const entries = plan.ids.map(id => REGISTRY.get(id)).filter(s => s.code).map(s => ({ id: s.id, name: s.name, en: s.en, kind: s.kind, label: s.label, desc: s.desc, code: s.code, index: s.index || 0, model: s.model || '' }));
+  const run = TOUR.run = { plan, names, results: new Array(plan.jobs.length).fill(null), done: 0, t0: now(), stopped: false, finished: false, workers: new Set(), failed: [] };
+  const queue = plan.jobs.slice(), P = clamp(Math.floor(((navigator.hardwareConcurrency || 4) - 1) / 3), 1, 4);
+  let active = 0;
+  UI.tourGo.disabled = true; UI.tourStop.hidden = false; UI.tourProg.hidden = false;
+  tourProgress();
+  const finish = () => {
+    if (run.finished) return;
+    run.finished = true;
+    for (const w of run.workers) w.terminate();
+    run.workers.clear();
+    const sum = summarize(plan, run.results, names);
+    Object.assign(sum, { elapsed: (now() - run.t0) / 1000, date: new Date().toISOString(), partial: run.stopped || run.results.some(r => !r), failed: run.failed });
+    TOUR.run = null; TOUR.last = sum;
+    UI.tourGo.disabled = false; UI.tourStop.hidden = true; UI.tourProg.hidden = true;
+    try { localStorage.setItem(LAST_KEY, JSON.stringify(sum)); } catch (e) { /* storage is optional */ }
+    renderResults(sum);
+    tourNote((run.stopped ? '已停止，下面是打完的部分。' : `打完了：${sum.rounds} 局，用时 ${fmt(sum.elapsed)}。`) + (run.here ? '这个页面开不了后台线程，是在页面里直接跑的。' : ''), run.stopped || run.failed.length ? 'bad' : 'ok');
+  };
+  run.stop = () => { run.stopped = true; finish(); };
+  // Without workers (some embedded pages forbid them) the jobs run one by one in a copy of the game on this
+  // page: slower, the page stutters, and an endless loop in AI code cannot be stopped.
+  const runHere = async () => {
+    if (run.here) return;
+    run.here = true;
+    tourNote('这个页面开不了后台线程，锦标赛改在页面里直接跑：会慢一些，画面会卡；AI 代码也没法隔离。', 'bad');
+    const A = TOUR.copy || (TOUR.copy = arenaMain({ headless: true }));
+    for (const e of entries) A.REGISTRY.set(e.id, e);
+    while (!run.stopped && queue.length) {
+      const job = queue.shift();
+      try { const res = await A.playMatch(job, () => { if (!run.finished) { run.done++; tourProgress(); } }); if (!run.finished) run.results[job.i] = res; }
+      catch (e) { run.failed.push(`${jobLabel(run, job)}：${errText(e)}`); }
+    }
+    finish();
+  };
+  // a pool of tournament workers; each takes the next job when it finishes one
+  const spawn = () => {
+    if (run.here) return;
+    if (run.stopped || !queue.length) { if (!active) finish(); return; }
+    let w;
+    try { w = new Worker(engineURL()); } catch (e) { if (!active) runHere(); return; }
+    run.workers.add(w); active++;
+    let job = null, dog = 0, heard = false;
+    const retire = () => { clearTimeout(dog); w.terminate(); run.workers.delete(w); active--; };
+    const pet = () => { clearTimeout(dog); dog = setTimeout(() => drop('一分钟没有进展，可能有 AI 卡死了'), 60000); };
+    const drop = why => { run.failed.push(`${jobLabel(run, job)}：${why}`); retire(); spawn(); };
+    const next = () => {
+      if (run.stopped || !queue.length) { retire(); if (!active) finish(); return; }
+      job = queue.shift(); pet();
+      w.postMessage({ k: 'job', job, entries });
+    };
+    w.onmessage = e => {
+      const m = e.data;
+      heard = true;
+      if (run.finished || !m || !job || m.i !== job.i) return;
+      if (m.k === 'round') { pet(); run.done++; tourProgress(); }
+      else if (m.k === 'done') { run.results[m.i] = m.res; next(); }
+      else if (m.k === 'fail') { run.failed.push(`${jobLabel(run, job)}：${m.err}`); next(); }
+    };
+    w.onerror = e => {
+      if (e && e.preventDefault) e.preventDefault();
+      if (run.finished) return;
+      if (!heard) { queue.unshift(job); retire(); if (!active) runHere(); return; }   // it never started: no workers here
+      drop((e && e.message) || '线程出错');
+    };
+    next();
+  };
+  for (let k = 0; k < Math.min(P, queue.length); k++) spawn();
+}
+// replay something from the results in the arena above
+function watch(ids, seed, what) {
+  G.lineup = ids.slice(0, MAX_SLOTS);
+  while (G.lineup.length < MAX_SLOTS) G.lineup.push('');
+  renderSlots(); newMatch(seed);
+  say(`重放锦标赛里的${what}：种子 ${seed}，从第 1 局开始，和锦标赛里一模一样`, 'start', '重放');
+  document.querySelector('.arena-col').scrollIntoView({ behavior: G.reduced ? 'auto' : 'smooth', block: 'start' });
+}
+function renderResults(sum) {
+  const out = UI.tourOut;
+  if (!sum || !sum.rows) { out.textContent = ''; return; }
+  const n = sum.rows.length, order = sum.rows.map(r => r.i), known = id => REGISTRY.has(id);
+  const meta = [`${n} 个 AI`];
+  if (sum.duel) meta.push(`单挑每对 ${sum.duel * 2} 局`);
+  if (sum.ffa) meta.push(`混战 ${sum.ffa} 局`);
+  meta.push(`共 ${sum.rounds}${sum.rounds < sum.total ? ' / ' + sum.total : ''} 局`, `种子 ${sum.seed}`);
+  if (sum.elapsed) meta.push(`用时 ${fmt(sum.elapsed)}`);
+  if (sum.date) meta.push(sum.date.slice(0, 16).replace('T', ' '));
+  if (sum.source) meta.push(sum.source);
+  const canFfa = sum.ffa && sum.ids.every(known) && sum.ids.length <= MAX_SLOTS;
+  let h = `<div class="res"><div class="res-head"><h3>${sum.partial ? '结果（没打完，只算打完的局）' : '结果'}</h3><p class="meta">${esc(meta.join(' · '))}</p><div class="btns">${canFfa ? '<button class="btn" type="button" data-ffa>观看混战</button>' : ''}${UI.canSave ? '<button class="btn" type="button" data-dl>下载结果 JSON</button>' : ''}</div></div>`;
+  if (sum.failed && sum.failed.length) h += `<p class="note bad">${esc(sum.failed.slice(0, 3).join('；'))}${sum.failed.length > 3 ? ` 等 ${sum.failed.length} 处` : ''}</p>`;
+  h += '<div class="tbl-wrap"><table class="lb"><thead><tr><th class="l">名次</th><th class="l">AI</th><th class="l">总分</th><th>单挑胜率</th><th>混战名次分</th><th>混战胜局</th><th>击杀</th><th>阵亡</th><th>自毁</th><th title="思考超时、代码加载失败或崩溃">判负</th><th>出错</th><th>平均思考</th></tr></thead><tbody>';
+  sum.rows.forEach((r, k) => {
+    const spec = REGISTRY.get(r.id), badge = spec ? badgeOf(spec) : '';
+    h += `<tr><td class="l rk">${k + 1}</td><td class="l nm">${esc(r.name)}${badge ? `<small>${esc(badge)}</small>` : ''}</td>`
+      + `<td class="l"><div class="score"><b>${r.score.toFixed(2)}</b><div class="meter" aria-hidden="true"><i style="width:${(clamp(r.score, 0, 1) * 100).toFixed(1)}%"></i></div></div></td>`
+      + `<td>${pct(r.duelRate)}${r.duel.n ? `<span class="sub">${pct(r.duelLo)}–${pct(r.duelHi)}</span>` : ''}</td>`
+      + `<td>${r.ffaScore == null ? '—' : r.ffaScore.toFixed(2)}</td><td>${r.ffa.n ? `${r.ffa.wins}/${r.ffa.n}` : '—'}</td>`
+      + `<td>${r.kills}</td><td>${r.deaths}</td><td>${r.self}</td><td>${r.forfeits}</td><td>${r.errors}</td>`
+      + `<td>${r.calls ? r.avgMs.toFixed(2) + ' ms' : '—'}${r.calls ? `<span class="sub">最长 ${r.maxMs.toFixed(1)}</span>` : ''}</td></tr>`;
+  });
+  h += '</tbody></table></div>';
+  if (sum.duel && n >= 2) {
+    h += '<h3>单挑胜率矩阵</h3><p class="desc">每格是这一行的 AI 打那一列的胜率（平局两边都不算赢）：蓝色赢得多，红色输得多，灰色差不多。点一格就在上面的画面里重放这两个 AI 的对局，和锦标赛里一模一样。</p>';
+    h += `<div class="vs-wrap"><div class="vs" style="grid-template-columns:auto repeat(${n}, 46px)"><span></span>`;
+    order.forEach((e, k) => { h += `<span class="h" title="${esc(sum.names[e])}">${k + 1}</span>`; });
+    order.forEach((a, ka) => {
+      h += `<span class="rh" title="${esc(sum.names[a])}"><b>${ka + 1}</b>${esc(sum.names[a])}</span>`;
+      order.forEach(b => {
+        if (a === b) { h += '<span class="x"></span>'; return; }
+        const m = sum.vs[a][b], rate = m.n ? m.w / m.n : 0.5, can = known(sum.ids[a]) && known(sum.ids[b]);
+        h += `<button class="c" type="button" data-a="${a}" data-b="${b}" style="background:${VS_RAMP[Math.round(rate * 10)]}"${can ? '' : ' disabled'} aria-label="${esc(`${sum.names[a]} 对 ${sum.names[b]}：胜率 ${pct(m.n ? rate : null)}，赢 ${m.w} 局，输 ${m.n - m.w - m.d} 局，平 ${m.d} 局`)}">${m.n ? Math.round(rate * 100) : '—'}</button>`;
+      });
+    });
+    h += '</div><div class="tip" hidden></div></div>';
+    h += `<div class="scale" aria-hidden="true"><span>0%</span><span class="ramp">${VS_RAMP.map(c => `<i style="background:${c}"></i>`).join('')}</span><span>100%</span></div>`;
+  }
+  h += '<p class="note">总分 = 单挑胜率和混战名次分的平均（只打了一种就只算那一种）。混战名次分是平均比几成对手活得久：赢下一局记 1，第一个出局记 0。单挑胜率下面的小字是 95% 置信区间：两个 AI 的区间重叠得多时，名次先后可能只是运气。判负 = 思考超时、代码加载失败或崩溃。</p></div>';
+  out.innerHTML = h;
+  const dl = out.querySelector('[data-dl]');
+  if (dl) dl.addEventListener('click', () => {
+    const filename = `ricochet-tournament-${sum.seed}.json`, data = JSON.stringify(sum, null, 1);
+    if (UI.downloads) {   // inside the claude.ai viewer: its downloads capability asks the viewer, then saves
+      UI.downloads.save({ filename, data }).catch(e => {
+        const code = e && e.code;
+        if (code === 'declined') return;
+        if (code === 'rate_limited') { tourNote('已经有一个保存窗口开着了，稍后再试。', 'bad'); return; }
+        tourNote('这里没法保存文件。', 'bad');
+        if (code !== 'too_large') { UI.canSave = false; dl.hidden = true; }
+      });
+      return;
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
+    a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  });
+  const ffa = out.querySelector('[data-ffa]');
+  if (ffa) ffa.addEventListener('click', () => watch(sum.ids, sum.ffaSeed, '混战'));
+  const wrapEl = out.querySelector('.vs-wrap'), tip = out.querySelector('.tip');
+  if (!wrapEl) return;
+  const show = el => {
+    const a = +el.dataset.a, b = +el.dataset.b, m = sum.vs[a][b];
+    tip.innerHTML = `<b>${m.n ? Math.round(m.w / m.n * 100) + '%' : '—'}</b> ${esc(sum.names[a])} 对 ${esc(sum.names[b])}<span>赢 ${m.w} · 输 ${m.n - m.w - m.d} · 平 ${m.d}（共 ${m.n} 局）${el.disabled ? '' : ' · 点一下重放'}</span>`;
+    tip.hidden = false;
+    const wr = wrapEl.getBoundingClientRect(), r = el.getBoundingClientRect();
+    tip.style.left = Math.max(0, Math.min(wrapEl.scrollWidth - tip.offsetWidth, r.left - wr.left + wrapEl.scrollLeft + r.width / 2 - tip.offsetWidth / 2)) + 'px';
+    tip.style.top = (r.top - wr.top - tip.offsetHeight - 6) + 'px';
+  };
+  wrapEl.addEventListener('pointerover', e => { const el = e.target.closest('.c'); if (el) show(el); });
+  wrapEl.addEventListener('focusin', e => { const el = e.target.closest('.c'); if (el) show(el); });
+  wrapEl.addEventListener('pointerleave', () => { tip.hidden = true; });
+  wrapEl.addEventListener('focusout', () => { tip.hidden = true; });
+  wrapEl.addEventListener('click', e => {
+    const el = e.target.closest('.c');
+    if (!el || el.disabled) return;
+    const a = +el.dataset.a, b = +el.dataset.b;
+    watch([sum.ids[a], sum.ids[b]], sum.duelSeed, `单挑：${sum.names[a]} 对 ${sum.names[b]}`);
+  });
+}
+
+/* ===================== DOM wiring ===================== */
+function renderSlots() {
+  const opts = [['', '— 空位 —'], ...[...REGISTRY.values()].map(s => [s.id, s.human ? '你（玩家）' : `${s.name}（${badgeOf(s)}）`])];
+  UI.slots.innerHTML = G.lineup.map((id, i) => `<label class="slot" for="slot-${i}"><span class="sw" style="background:${SLOT_COLORS[i]}"></span><select id="slot-${i}" data-i="${i}" aria-label="第 ${i + 1} 号位">${opts.map(([v, l]) => `<option value="${esc(v)}"${v === id ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`).join('');
+  UI.botList.innerHTML = [...REGISTRY.values()].filter(s => !s.human).map(s => `<li><b>${esc(s.name)}</b>${esc(s.desc || '')}</li>`).join('');
+  renderPicker();
+}
+// the page follows the match: the player's controls and help, and a fixed 1× speed while someone plays
+function onMatchStart() {
+  const human = G.human;
+  UI.playHelp.hidden = !human; UI.legend.hidden = human;
+  UI.touch.hidden = !(human && UI.coarse);
+  G.speed = human ? 1 : UI.prefSpeed;
+  for (const b of UI.speedBtns) { b.disabled = human; b.setAttribute('aria-pressed', String(+b.dataset.speed === G.speed)); }
+  IN.up = IN.down = IN.left = IN.right = false; IN.stick = null; IN.fireUntil = -1;
+  renderWatchPick();
+}
+function firePress() {
+  if (!G.human) return;
+  if (G.mode === 'replay') { endReplay(); return; }
+  IN.fireUntil = G.t + 0.25;
+}
+function boot(data) {
+  const $ = id => document.getElementById(id);
+  cv = $('arena'); ctx = cv.getContext('2d');
+  UI = {
+    feed: $('feed'), board: $('board'), slots: $('slots'), botList: $('bot-list'), idle: $('idle'),
+    hRound: $('h-round'), hTime: $('h-time'), hAlive: $('h-alive'), hBullets: $('h-bullets'), hSeed: $('h-seed'),
+    touch: $('touch'), stickZone: $('stick-zone'), stick: $('stick'), fireBtn: $('fire-btn'), legend: $('legend'), playHelp: $('play-help'),
+    speedBtns: [...document.querySelectorAll('[data-speed]')], prefSpeed: 1, coarse: !!(window.matchMedia && matchMedia('(pointer: coarse)').matches),
+    livePick: $('live-pick'), liveTitle: $('live-title'), watch: $('watch'),
+    w: { sw: $('w-sw'), name: $('w-name'), badge: $('w-badge'), stat: $('w-stat'), desc: $('w-desc'), say: $('w-say'), move: $('w-move'), moveT: $('w-move-t'), turn: $('w-turn'), turnT: $('w-turn-t'), fire: $('w-fire'), aim: $('w-aim'), dodge: $('w-dodge'), path: $('w-path'), pos: $('w-pos'), ms: $('w-ms'), log: $('w-log') },
+    tourPick: $('tour-pick'), tourOut: $('tour-out'), tourBar: $('tour-bar'), tourProg: $('tour-prog'), tourProgText: $('tour-prog-text'), tourMsg: $('tour-msg'), tourGo: $('tour-go'), tourStop: $('tour-stop'),
+  };
+  G.reduced = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // saving files: in the claude.ai viewer only through its downloads capability (the button shows once the
+  // viewer grants it), elsewhere a plain download link
+  const framed = !!(window.claude && typeof window.claude.use === 'function');
+  UI.canSave = !framed; UI.downloads = null;
+  if (framed) {
+    Promise.resolve(window.claude.use('downloads')).catch(() => null).then(d => {
+      UI.downloads = d || null; UI.canSave = !!d;
+      if (TOUR.last && !TOUR.run) renderResults(TOUR.last);
+    });
+  }
+  feltPattern = makeFelt();
+  resize();
+  if (window.ResizeObserver) new ResizeObserver(resize).observe(cv); else window.addEventListener('resize', resize);
+  const fill = ids => { const l = ids.slice(0, MAX_SLOTS); while (l.length < MAX_SLOTS) l.push(''); return l; };
+  if (data && Array.isArray(data.lineup)) G.lineup = fill(data.lineup.map(id => (REGISTRY.has(id) ? id : '')));
+  if (G.lineup.filter(Boolean).length < 2) G.lineup = fill([]);
+  renderSlots();
+  $('prompt-text').textContent = PROMPT;
+
+  // the viewer's own settings (speed, thoughts, replays) are remembered in this browser
+  const PREF_KEY = 'ricochet-arena-prefs-v1';
+  const savePrefs = () => { try { localStorage.setItem(PREF_KEY, JSON.stringify({ speed: UI.prefSpeed, think: G.think, replays: G.replayOn })); } catch (e) { /* storage is optional */ } };
+  const playBtn = $('btn-play');
+  const setPaused = p => { G.paused = p; playBtn.textContent = p ? '继续' : '暂停'; };
+  playBtn.addEventListener('click', () => setPaused(!G.paused));
+  const setSpeed = v => {
+    if (G.human) return;
+    G.speed = UI.prefSpeed = v;
+    for (const x of UI.speedBtns) x.setAttribute('aria-pressed', String(+x.dataset.speed === v));
+    savePrefs();
+  };
+  UI.speedBtns.forEach(b => b.addEventListener('click', () => setSpeed(+b.dataset.speed)));
+  $('btn-next').addEventListener('click', () => { if (G.phase === 'idle') return; say(`第 ${G.round} 局被跳过，不计成绩`, 'start', '跳过'); newRound(); });
+  $('opt-think').addEventListener('change', e => { G.think = e.target.checked; savePrefs(); });
+  $('opt-replay').addEventListener('change', e => { G.replayOn = e.target.checked; if (!G.replayOn && G.mode === 'replay') endReplay(); savePrefs(); });
+  try {
+    const pr = JSON.parse(localStorage.getItem(PREF_KEY) || '{}');
+    if ([0.5, 1, 2, 4].includes(pr.speed)) setSpeed(pr.speed);
+    if (typeof pr.think === 'boolean') { $('opt-think').checked = pr.think; G.think = pr.think; }
+    if (typeof pr.replays === 'boolean') { $('opt-replay').checked = pr.replays; G.replayOn = pr.replays; }   // off unless this viewer turned it on
+  } catch (e) { /* storage is optional */ }
+  $('opt-sound').addEventListener('change', e => {
+    G.sound = e.target.checked;
+    if (G.sound && !AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (err) { G.sound = false; e.target.checked = false; } }
+    if (AC && AC.state === 'suspended') AC.resume();
+  });
+  // pick the AI the LIVE panel follows: in its menu, on the scoreboard, or by clicking the tank
+  UI.livePick.addEventListener('change', () => setWatch(+UI.livePick.value));
+  const pickRow = e => { const li = e.target.closest('li[data-slot]'); if (li) { const k = +li.dataset.slot; setWatch(k === WATCH.slot ? -1 : k); } };
+  UI.board.addEventListener('click', pickRow);
+  UI.board.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pickRow(e); } });
+  cv.addEventListener('click', e => {
+    if (G.mode === 'replay') { endReplay(); return; }
+    const r = cv.getBoundingClientRect(), k = WW / r.width, x = (e.clientX - r.left) * k - PAD, y = (e.clientY - r.top) * k - PAD;
+    let best = null, bd = 26;
+    for (const t of G.tanks) if (t.alive && t.rx != null) { const d = D.hypot(t.rx - x, t.ry - y); if (d < bd) { bd = d; best = t; } }
+    if (best) setWatch(best.slot === WATCH.slot ? -1 : best.slot);
+  });
+
+  // keyboard: while someone plays, the arrows / WASD drive and space fires; P pauses
+  const KEYS = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' };
+  window.addEventListener('keydown', e => {
+    if (e.target.closest && e.target.closest('textarea, select, input')) return;
+    if (G.human) {
+      if (KEYS[e.code]) { e.preventDefault(); IN[KEYS[e.code]] = true; return; }
+      if (e.code === 'Space' || e.code === 'KeyJ') { e.preventDefault(); if (!e.repeat) firePress(); return; }
+      if (e.code === 'KeyP') { setPaused(!G.paused); return; }
+    } else if (e.code === 'Space') { e.preventDefault(); setPaused(!G.paused); return; }
+    if (e.key === 'Escape' && G.mode === 'replay') endReplay();
+    else if (e.key === 'n' || e.key === 'N') $('btn-next').click();
+    else if (e.key === 't' || e.key === 'T') { const c = $('opt-think'); c.checked = !c.checked; c.dispatchEvent(new Event('change')); }
+    else if (!G.human && '1234'.includes(e.key) && e.key.length === 1) UI.speedBtns[+e.key - 1].click();
+  });
+  window.addEventListener('keyup', e => { if (KEYS[e.code]) IN[KEYS[e.code]] = false; });
+  window.addEventListener('blur', () => { IN.up = IN.down = IN.left = IN.right = false; IN.stick = null; });
+  // touch: a floating stick (point the way to go) and a fire button, shown while someone plays on a touch screen
+  cv.addEventListener('touchstart', () => { if (G.human && !UI.coarse) { UI.coarse = true; UI.touch.hidden = false; } }, { passive: true });
+  const knob = UI.stick.firstElementChild;
+  let pid = null, ox = 0, oy = 0;
+  UI.stickZone.addEventListener('pointerdown', e => {
+    if (G.mode === 'replay') { endReplay(); return; }
+    pid = e.pointerId; UI.stickZone.setPointerCapture(pid);
+    const r = UI.stickZone.getBoundingClientRect();
+    ox = e.clientX; oy = e.clientY;
+    UI.stick.style.left = (e.clientX - r.left) + 'px'; UI.stick.style.top = (e.clientY - r.top) + 'px';
+    UI.stick.classList.add('on'); IN.stick = { x: 0, y: 0 };
+    e.preventDefault();
+  });
+  UI.stickZone.addEventListener('pointermove', e => {
+    if (e.pointerId !== pid) return;
+    const R = 44, d = D.hypot(e.clientX - ox, e.clientY - oy), k = d > R ? R / d : 1, dx = (e.clientX - ox) * k, dy = (e.clientY - oy) * k;
+    knob.style.transform = `translate(${dx}px, ${dy}px)`;
+    IN.stick = { x: dx / R, y: dy / R };
+  });
+  const release = e => { if (e.pointerId !== pid) return; pid = null; IN.stick = null; knob.style.transform = ''; UI.stick.style.left = UI.stick.style.top = ''; UI.stick.classList.remove('on'); };
+  UI.stickZone.addEventListener('pointerup', release);
+  UI.stickZone.addEventListener('pointercancel', release);
+  UI.fireBtn.addEventListener('pointerdown', e => { e.preventDefault(); firePress(); });
+
+  UI.slots.addEventListener('change', e => { const i = +e.target.dataset.i; if (!isNaN(i)) G.lineup[i] = e.target.value; });
+  const lineupMsg = $('lineup-msg');
+  const lineupNote = (t, cls) => { lineupMsg.textContent = t; lineupMsg.className = 'note ' + (cls || ''); };
+  const start = (ids, text) => {
+    G.lineup = fill(ids); renderSlots(); newMatch();
+    if (text) lineupNote(text, 'ok');
+  };
+  $('btn-restart').addEventListener('click', () => {
+    const n = G.lineup.filter(Boolean).length, humans = G.lineup.filter(id => id === 'human').length;
+    if (n - Math.max(0, humans - 1) < 2) { lineupNote('至少选 2 辆坦克才能开赛。', 'bad'); return; }
+    newMatch();
+    lineupNote(`已按新阵容重新开赛，共 ${G.slots.length} 辆坦克。${humans > 1 ? '只能有一位玩家，多出来的「你」座位空着。' : ''}`, humans > 1 ? 'bad' : 'ok');
+  });
+  // you against the AIs: you take the first seat (orange), the AIs from the current lineup (or else every
+  // AI loaded) fill the rest
+  const opponents = k => { const ais = G.lineup.filter(id => id && id !== 'human'); return (ais.length ? ais : [...REGISTRY.keys()].filter(id => id !== 'human')).slice(0, k); };
+  const play = ids => {
+    if (!ids.length) { lineupNote('还没有可以当对手的 AI：先在下面的「导入」里加载代码，或者把参赛 AI 放进 contestants/。', 'bad'); return; }
+    start(['human', ...ids], `人机对战：你是 1 号橙色坦克，对手是 ${ids.map(id => REGISTRY.get(id).name).join('、')}。`);
+    document.querySelector('.arena-col').scrollIntoView({ behavior: G.reduced ? 'auto' : 'smooth', block: 'start' });
+  };
+  $('btn-human-duel').addEventListener('click', () => play(opponents(1)));
+  $('btn-human').addEventListener('click', () => play(opponents(4)));
+
+  const code = $('code'), msg = $('import-msg');
+  $('idle-import').addEventListener('click', () => { $('import-panel').scrollIntoView({ behavior: G.reduced ? 'auto' : 'smooth', block: 'start' }); code.focus({ preventScroll: true }); });
+  const note = (t, cls) => { msg.textContent = t; msg.className = 'note ' + (cls || ''); };
+  // Copying: the clipboard API first. A frame that does not allow it (such as an embedded viewer) still
+  // lets a selected, off-screen textarea be copied with execCommand during the click. If both fail, the
+  // prompt is opened and selected for the viewer to copy by hand; the code box is left alone.
+  const copyByCommand = text => {
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;top:0;left:-9999px;opacity:0';
+    document.body.appendChild(ta); ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    ta.remove();
+    return ok;
+  };
+  const copy = (text, okMsg, el) => {
+    const byHand = () => {
+      const d = el.closest('details');
+      if (d) d.open = true;
+      const r = document.createRange(), s = window.getSelection();
+      r.selectNodeContents(el); s.removeAllRanges(); s.addRange(r);
+      el.scrollIntoView({ block: 'nearest' });
+      note('浏览器不让直接复制。题目全文已经展开并选中，按 Ctrl/⌘+C 复制。', 'bad');
+    };
+    const fallback = () => { if (copyByCommand(text)) note(okMsg, 'ok'); else byHand(); };
+    try { navigator.clipboard.writeText(text).then(() => note(okMsg, 'ok'), fallback); } catch (e) { fallback(); }
+  };
+  $('btn-copy-prompt').addEventListener('click', () => copy(PROMPT, '题目已复制（英文）。发给大模型，让它交回一段调用 registerAI 的代码。', $('prompt-text')));
+  $('btn-template').addEventListener('click', () => { code.value = TEMPLATE; note('已填入示例代码，可以直接点"加载代码"试试。'); });
+  $('file-in').addEventListener('change', e => {
+    const f = e.target.files && e.target.files[0];
+    if (!f) return;
+    if (f.size > 1024 * 1024) { note('文件超过 1 MB，请换一个小一点的文件。', 'bad'); return; }
+    const rd = new FileReader();
+    rd.onload = () => { code.value = String(rd.result || ''); note(`已读入 ${f.name}，点"加载代码"。`); };
+    rd.readAsText(f);
+    e.target.value = '';
+  });
+  $('btn-load').addEventListener('click', async () => {
+    const src = code.value.trim();
+    if (!src) { note('先粘贴代码，或点"填入示例代码"。', 'bad'); return; }
+    note('正在加载…');
+    let ids;
+    try { ids = await importCode(src, { persist: true }); }
+    catch (err) { note('加载失败：' + errText(err) + '。检查代码是否完整，并且调用了 registerAI。', 'bad'); return; }
+    for (const id of ids) {
+      if (G.lineup.includes(id)) continue;
+      const empty = G.lineup.indexOf('');
+      if (empty >= 0) G.lineup[empty] = id; else G.lineup[MAX_SLOTS - 1] = id;
+    }
+    renderSlots();
+    note(`已加载「${ids.map(id => REGISTRY.get(id).name).join('」「')}」并放进阵容。点"按此阵容重新开赛"让它上场。${G.noIsolation ? '（这个环境开不了独立线程，代码在页面里直接运行。）' : ''}`, 'ok');
+  });
+
+  // the tournament panel
+  UI.tourPick.addEventListener('change', e => { const v = e.target.value; if (!v) return; TOUR.touched = true; if (e.target.checked) TOUR.checked.add(v); else TOUR.checked.delete(v); });
+  UI.tourGo.addEventListener('click', () => {
+    const ids = [...REGISTRY.keys()].filter(id => TOUR.checked.has(id));
+    const duel = +$('tour-duel').value, ffa = +$('tour-ffa').value, seed = clamp(Math.floor(+$('tour-seed').value || 1), 1, 999999999);
+    if (ids.length < 2) { tourNote('至少选 2 个 AI。', 'bad'); return; }
+    const ffaOk = ffa > 0 && ids.length >= 3 && ids.length <= MAX_SLOTS;
+    if (!duel && !ffaOk) { tourNote(ids.length > MAX_SLOTS ? `混战最多 ${MAX_SLOTS} 个 AI，这么多只能打单挑。` : '混战至少要 3 个 AI，2 个就打单挑。', 'bad'); return; }
+    tourNote(ffa > 0 && !ffaOk ? (ids.length > MAX_SLOTS ? `混战最多 ${MAX_SLOTS} 个 AI，这次只打单挑。` : '只有 2 个 AI，这次只打单挑。') : '');
+    startTournament(ids, { duel, ffa, seed });
+  });
+  UI.tourStop.addEventListener('click', () => { if (TOUR.run) TOUR.run.stop(); });
+
+  // contest entries (contestants/): present when this folder is served locally. A lineup kept from
+  // before wins, then the contest.
+  const btnContest = $('btn-contest'), contestMsg = $('contest-msg');
+  let lineupTouched = false;
+  UI.slots.addEventListener('change', () => { lineupTouched = true; });
+  Promise.all([
+    loadFolder('contestants/', 'contest', a => `${a.model || a.name} 写的参赛 AI${a.version ? `（${a.version}）` : ''}`),
+    restoreSaved(),
+  ]).then(([contest]) => {
+    renderSlots();
+    if (contest.ids.length >= 2) {   // one entry alone already plays itself below
+      btnContest.hidden = false;
+      btnContest.textContent = `参赛 AI 混战（${Math.min(MAX_SLOTS, contest.ids.length)} 个）`;
+      btnContest.addEventListener('click', () => start(contest.ids, `参赛 AI 混战：${contest.ids.slice(0, MAX_SLOTS).map(id => REGISTRY.get(id).name).join('、')}。`));
+    }
+    if (contest.failed.length) { contestMsg.hidden = false; contestMsg.textContent = 'contestants/ 里有文件没能加载：' + contest.failed.join('；'); }
+    let lineup = null, line = '';
+    if (data && Array.isArray(data.lineup)) { const l = fill(data.lineup.map(id => (REGISTRY.has(id) ? id : ''))); if (l.filter(Boolean).length >= 2 && l.join() !== G.lineup.join()) lineup = l; }
+    else if (contest.ids.length >= 2) { lineup = fill(contest.ids); line = `已载入 ${contest.ids.length} 个参赛 AI（contestants/），开始参赛 AI 混战`; }
+    else {   // no contest: the AIs imported on this page before (a single one plays against itself)
+      const ais = [...REGISTRY.keys()].filter(id => id !== 'human').sort((x, y) => idRank(x) - idRank(y));
+      if (ais.length) { lineup = fill(ais.length >= 2 ? ais : [ais[0], ais[0]]); line = `已载入 ${ais.length} 个 AI：${ais.slice(0, MAX_SLOTS).map(id => REGISTRY.get(id).name).join('、')}`; }
+    }
+    if (lineup && !lineupTouched && !G.human) { G.lineup = lineup; renderSlots(); newMatch(G.matchSeed); if (line) say(line, 'start', '接入'); }
+    if (!TOUR.touched) { TOUR.checked = null; renderPicker(); }
+    // the newest results: a tournament run on this page, or the ones tools/tournament.js wrote
+    let mine = null;
+    try { mine = JSON.parse(localStorage.getItem(LAST_KEY) || 'null'); } catch (e) { /* storage is optional */ }
+    const show = r => { if (!TOUR.last && !TOUR.run) { TOUR.last = r; renderResults(r); } };
+    fetch('contestants/results.json', { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)).catch(() => null).then(file => {
+      if (file && file.version === 1) file.source = '来自 contestants/results.json';
+      const pick = [mine, file].filter(r => r && r.version === 1 && r.rows).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')))[0];
+      if (pick) show(pick);
+    });
+  });
+
+  if (window.claude && window.claude.hot && window.claude.hot.snapshot) {
+    try { window.claude.hot.snapshot(() => ({ lineup: G.lineup })); } catch (e) { /* optional */ }
+  }
+
+  if (/[?&]debug\b/.test(location.search)) window.__arena = { G, REGISTRY, IN, TOUR };   // for tests driving a real browser
+  const fromLink = /^#seed-(\d{1,9})$/.exec(location.hash);
+  newMatch(fromLink ? +fromLink[1] : 0);
+  // Steps are driven by elapsed time; AIs in workers make a step wait for their answers, so stepping runs
+  // in its own async pump while the frame loop keeps drawing.
+  let last = performance.now(), acc = 0, busy = false;
+  const pump = async () => {
+    if (busy) return;
+    busy = true;
+    try {
+      let n = 0;
+      while (acc >= DT && n < 12 && G.mode !== 'replay' && !G.paused) {
+        if (needsAsync()) await stepAsync(); else step();
+        acc -= DT; n++;
+      }
+      if (n >= 12) acc = Math.min(acc, DT);
+    } catch (e) { console.error(e); acc = 0; }
+    busy = false;
+  };
+  const loop = t => {
+    const rdt = Math.min(0.1, (t - last) / 1000); last = t;
+    if (G.mode === 'replay') updateReplay(rdt);
+    else if (!G.paused) { acc = Math.min(acc + rdt * G.speed, 0.25); pump(); G.alpha = clamp(acc / DT, 0, 1); }
+    draw();
+    updateHud();
+    if (WATCH.slot >= 0 && t - WATCH.last > 100) { WATCH.last = t; paintWatch(false); }
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+}
+
+const headless = !!(opts && opts.headless);   // arenaMain({ headless: true }) returns a copy of the game without a screen
+if (!headless && typeof document !== 'undefined' && document.getElementById && document.getElementById('arena')) {
+  const start = d => boot(d || {});
+  const hot = window.claude && window.claude.hot;
+  if (hot && hot.ready) hot.ready(start); else start(hot && hot.data ? hot.data : {});
+} else {
+  const api = {
+    G, newMatch, newRound, step, stepAsync, needsAsync, REGISTRY, loadCode, registerCode, TEMPLATE, PROMPT, MAX_SLOTS, RULES, LIMITS,
+    makeRunner, WORKER_SRC, setSpawner, killBoxes, planTournament, playMatch, summarize, placeScores, roundSeed,
+    moveBullet, castCircle, stepTankPublic: stepTank, makeWorld, trace, los, visMatrix, cellOf, CELL, COLS, ROWS, TR,
+  };
+  if (headless) return api;
+  globalThis.__ARENA__ = api;
+}
+}
+arenaMain();
+</script>

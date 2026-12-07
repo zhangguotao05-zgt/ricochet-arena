@@ -1,0 +1,11 @@
+{
+  "entries": [
+    {"file": "kimi-k3-pro.js", "name": "Kimi K3 Pro", "model": "Kimi K3 Pro", "version": "第 1 版"},
+    {"file": "deepseek-v4-1.js", "name": "DeepSeek V4.1", "model": "DeepSeek V4.1", "version": "第 1 版"},
+    {"file": "qwen4-max.js", "name": "Qwen4 Max", "model": "Qwen4 Max", "version": "第 1 版"},
+    {"file": "grok-4-7.js", "name": "Grok 4.7", "model": "Grok 4.7", "version": "第 1 版"},
+    {"file": "fable-5-2.js", "name": "Fable 5.2", "model": "Fable 5.2", "version": "第 1 版"},
+    {"file": "gemini-4-carbon.js", "name": "Gemini4 Carbon", "model": "Gemini 4 Carbon", "version": "第 1 版"},
+    {"file": "gpt-6-2-astra.js", "name": "GPT-6.2 Astra", "model": "GPT 6.2 Astra", "version": "第 1 版"}
+  ]
+}
